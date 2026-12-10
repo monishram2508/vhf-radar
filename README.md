@@ -17,6 +17,8 @@ python3 -m http.server 8080
 
 Then open <http://localhost:8080>. Use a web server rather than double-clicking `index.html`: the Overhead and Airport tabs load their airport and city lists from `data/`, which browsers block on `file://` pages. The Focus tab works either way.
 
+The Overhead and Airport tabs also need the free **live data proxy** below. Without it, browsers block the flight data.
+
 ## Features
 
 **Procedural sound engine (`AmbienceEngine`)**
@@ -89,9 +91,23 @@ Only use streams you have the right to listen to, and check each provider's term
 
   Then tune `http://localhost:8010/proxy/stream`. The path after `/proxy` is the path on the original server.
 
+## Live data proxy (free, about 2 minutes)
+
+The free ADS-B services don't send CORS headers, so browsers won't let a web page read their responses. The app shows a **SET UP PROXY** button when that happens. The fix is a tiny Cloudflare Worker that you own: [`proxy/worker.js`](proxy/worker.js). It forwards requests only to the flight-data APIs this app uses, adds the CORS headers, and caches each answer for 5 seconds to stay inside the services' rate limits. It isn't an open proxy and it needs no API key.
+
+**In the browser, no tools needed:**
+1. Sign up free at [dash.cloudflare.com](https://dash.cloudflare.com/sign-up).
+2. **Workers & Pages → Create → Create Worker**, name it `vhf-rain-proxy`, click **Deploy**.
+3. **Edit code**, replace everything with `proxy/worker.js`, click **Deploy**.
+4. Copy the Worker's `…workers.dev` address and paste it into the app (**LIVE DATA PROXY** in the footer, or the **SET UP PROXY** button).
+
+**Or from the terminal:** `cd proxy && npx wrangler deploy`
+
+The address is saved in that browser. To make it the default for every visitor and device, set `PROXY_DEFAULT` near the top of the live-data section in `index.html`. Workers' free plan allows 100,000 requests a day, far more than this app uses.
+
 ## Live data sources
 
-All free and keyless, tried in this order. A source that fails or rate-limits is skipped for a few minutes.
+All free and keyless, tried in this order (through your proxy if one is set). A source that fails or rate-limits is skipped for a few minutes, and the status line says why.
 
 | Source | Used for | Limits / terms |
 |---|---|---|
@@ -104,11 +120,11 @@ All free and keyless, tried in this order. A source that fails or rate-limits is
 
 The app only polls the tab you're looking at (every 10 s) and pauses when the page is hidden. Coverage depends on volunteer receivers, so some regions show fewer aircraft than are really flying.
 
-Static data in `data/` was generated from [OurAirports](https://ourairports.com/data/) (public domain), [airportsdata](https://github.com/mborsetti/airportsdata) (MIT) for time zones, and [GeoNames](https://www.geonames.org) cities (CC BY 4.0). The dark map is © OpenStreetMap contributors © CARTO, drawn with [Leaflet](https://leafletjs.com).
+Static data in `data/` was generated from [OurAirports](https://ourairports.com/data/) (public domain), [airportsdata](https://github.com/mborsetti/airportsdata) (MIT) for time zones, and [GeoNames](https://www.geonames.org) cities (CC BY 4.0). The map uses OpenStreetMap's standard tiles (© OpenStreetMap contributors), darkened with a CSS filter and drawn with [Leaflet](https://leafletjs.com). CARTO's dark tiles now require an API key, so they aren't used.
 
 ## How it's built
 
-`index.html` (everything: markup, styles, script) plus `data/airports.json` and `data/cities.json`. The only library is Leaflet, loaded from cdnjs for the map tabs. The script contains:
+`index.html` (everything: markup, styles, script) plus `data/airports.json`, `data/cities.json` and the optional `proxy/` Worker. The only library is Leaflet, loaded from cdnjs for the map tabs. The script contains:
 
 - `AmbienceEngine`: an `AudioContext` graph made of four channel buses into the master, then a compressor, then an analyser. Noise buffers are generated once (white, Paul Kellet pink, integrated brown). Droplets, thunder, squelch, chatter and Morse are scheduled ahead of time on the audio clock by a 100 ms scheduler.
 - The radar and oscilloscope are drawn on `<canvas>` in a single `requestAnimationFrame` loop.

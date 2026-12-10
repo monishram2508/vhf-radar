@@ -190,6 +190,7 @@ kbd{font:12px "Share Tech Mono",monospace;padding:1px 6px;border-radius:4px;bord
 .mapbox.nomap{display:grid;place-items:center;color:var(--dim);padding:20px;text-align:center}
 .scopecv{position:absolute;inset:0;width:100%;height:100%;z-index:450;pointer-events:none}
 .leaflet-container{background:#06090d;font-family:"JetBrains Mono",monospace}
+.darktiles{filter:invert(1) hue-rotate(180deg) brightness(.72) contrast(1.1) saturate(.35)}
 .leaflet-bar a,.leaflet-bar a:hover{background:#111721;color:var(--ink);border-bottom-color:#2A3544}
 .leaflet-control-attribution{background:rgba(6,9,13,.8)!important;color:var(--dim)!important;font-size:11px}
 .leaflet-control-attribution a{color:var(--green)}
@@ -271,6 +272,20 @@ kbd{font:12px "Share Tech Mono",monospace;padding:1px 6px;border-radius:4px;bord
   <small class="hint" id="cdCr" hidden>Photo: airport-data.com via adsbdb</small>
   <dl id="cdRows"></dl>
 </aside>
+<dialog id="pxDlg" aria-labelledby="pxT">
+  <h2 id="pxT">Live data proxy</h2>
+  <p>The free flight-data services don't send the headers browsers require, so a web page can't read them directly. A tiny Cloudflare Worker that you own passes the requests through and adds those headers. It's free and needs no API key.</p>
+  <h3>Set it up (about 2 minutes)</h3>
+  <ol>
+    <li>Sign up free at <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com</a>.</li>
+    <li>Open <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Create Worker</b>, name it <code>vhf-rain-proxy</code> and click <b>Deploy</b>.</li>
+    <li>Click <b>Edit code</b>, replace everything with <a href="https://github.com/monishram2508/vhf-rain/blob/main/proxy/worker.js" target="_blank" rel="noopener">proxy/worker.js</a> from the repo, then click <b>Deploy</b>.</li>
+    <li>Copy the Worker's address (it ends in <code>.workers.dev</code>) and paste it here.</li>
+  </ol>
+  <form id="pxForm" class="pick"><label class="sr" for="pxIn">Proxy address</label><input id="pxIn" type="url" autocomplete="off" spellcheck="false" placeholder="https://vhf-rain-proxy.yourname.workers.dev"><button type="submit">SAVE</button></form>
+  <p class="hint">Saved in this browser only. Save it empty to remove it.</p>
+  <form method="dialog" style="margin-top:12px;text-align:right"><button>CLOSE</button></form>
+</dialog>
 <datalist id="dlAp"></datalist><datalist id="dlCity"></datalist>
 
 <style>
@@ -290,7 +305,8 @@ dialog pre{background:#06090d;border:1px solid #1d2632;border-radius:6px;padding
   <span><kbd>Space</kbd> play / pause</span>
   <span><kbd>M</kbd> mute all</span>
   <span><kbd>1</kbd>–<kbd>4</kbd> toggle layers</span>
-  <span>Open source · MIT · Web Audio + Canvas, zero dependencies</span>
+  <span>Open source · MIT · Web Audio + Canvas</span>
+  <span><button type="button" id="pxOpen">LIVE DATA PROXY</button></span>
   <span class="attr">Live traffic: <a href="https://airplanes.live" style="color:var(--green)">airplanes.live</a> · <a href="https://adsb.fi" style="color:var(--green)">adsb.fi</a> · <a href="https://adsb.lol" style="color:var(--green)">adsb.lol</a> (ODbL) · <a href="https://opensky-network.org" style="color:var(--green)">OpenSky Network</a> · routes: adsb.lol · aircraft: <a href="https://www.adsbdb.com" style="color:var(--green)">adsbdb</a> · airports: <a href="https://ourairports.com" style="color:var(--green)">OurAirports</a> · cities: <a href="https://www.geonames.org" style="color:var(--green)">GeoNames</a> (CC BY 4.0)</span>
 </footer>
 
@@ -754,7 +770,11 @@ const LIVE_SRC=[
  {name:'ADSB.LOL',url:(la,lo,r)=>`https://api.adsb.lol/v2/point/${la}/${lo}/${r}`},
  {name:'OPENSKY',os:true,url:(la,lo,r)=>{const d=r/60,e=d/Math.cos(la*D);return `https://opensky-network.org/api/states/all?lamin=${(la-d).toFixed(3)}&lomin=${(lo-e).toFixed(3)}&lamax=${(+la+d).toFixed(3)}&lomax=${(+lo+e).toFixed(3)}`}}
 ];
-const cool={};
+const cool={},lastWhy={};
+// Optional proxy (see proxy/worker.js). Set PROXY_DEFAULT to your Worker URL to make it the default for every visitor.
+const PROXY_DEFAULT='';
+const proxyBase=()=>{let p='';try{p=localStorage.getItem('vhfrain.proxy')||''}catch(e){}return (p||PROXY_DEFAULT).trim().replace(/\/+$/,'')};
+const viaProxy=u=>{const p=proxyBase();return p?`${p}/?url=${encodeURIComponent(u)}`:u};
 async function getJSON(url,opt){
  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),9000);
  try{
@@ -772,14 +792,14 @@ const normOS=s=>({hex:String(s[0]||'').toLowerCase(),cs:String(s[1]||'').trim().
 async function fetchTraffic(la,lo,r){
  const errs=[];
  for(const s of LIVE_SRC){
-  if((cool[s.name]||0)>Date.now()){errs.push(s.name+' resting');continue}
+  if((cool[s.name]||0)>Date.now()){errs.push(`${s.name} ${lastWhy[s.name]||'resting'}`);continue}
   try{
-   const j=await getJSON(s.url((+la).toFixed(4),(+lo).toFixed(4),r));
+   const j=await getJSON(viaProxy(s.url((+la).toFixed(4),(+lo).toFixed(4),r)));
    const raw=s.os?(j.states||[]):(j.ac||j.aircraft||[]);
    return {src:s.name,list:raw.map(s.os?normOS:normV2).filter(a=>a.hex&&isFinite(a.lat)&&isFinite(a.lon))};
-  }catch(e){cool[s.name]=Date.now()+(e.retry||(e.status===429?600:e.name==='AbortError'?60:300))*1000;errs.push(`${s.name} ${why(e)}`)}
+  }catch(e){cool[s.name]=Date.now()+(e.retry||(e.status===429?600:e.name==='AbortError'?60:300))*1000;lastWhy[s.name]=why(e);errs.push(`${s.name} ${lastWhy[s.name]}`)}
  }
- throw new Error(errs.join(', '));
+ const err=new Error(errs.join(', '));err.blocked=LIVE_SRC.every(s=>lastWhy[s.name]==='blocked');throw err;
 }
 function setTraffic(pre,bold,post){const el=$('#trafficSrc'),b=document.createElement('b');b.textContent=bold;el.textContent=pre;el.append(b,post||'')}
 async function fetchSky(){
@@ -880,7 +900,7 @@ async function resolveRoutes(list){
  if(!need.length)return false;
  need.forEach(a=>ROUTES.set(a.cs,undefined));
  try{
-  const arr=await getJSON('https://api.adsb.lol/api/0/routeset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({planes:need.map(a=>({callsign:a.cs,lat:+a.lat.toFixed(3),lng:+a.lon.toFixed(3)}))})});
+  const arr=await getJSON(viaProxy('https://api.adsb.lol/api/0/routeset'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({planes:need.map(a=>({callsign:a.cs,lat:+a.lat.toFixed(3),lng:+a.lon.toFixed(3)}))})});
   for(const x of Array.isArray(arr)?arr:[]){const p=x&&x._airports;if(x&&x.callsign&&Array.isArray(p)&&p.length>1)ROUTES.set(String(x.callsign).toUpperCase(),{from:p[0],to:p[p.length-1],ok:+x.plausible===1})}
   need.forEach(a=>{if(ROUTES.get(a.cs)===undefined)ROUTES.set(a.cs,null)});
   return true;
@@ -894,7 +914,7 @@ const apCity=p=>p&&(p.location||p.name||p.iata||p.icao)||'';
 const INFO=new Map(),INFOR=new Map();
 function acInfo(a){
  const k=a.hex+'|'+a.cs;
- if(!INFO.has(k))INFO.set(k,getJSON(`https://api.adsbdb.com/v0/aircraft/${encodeURIComponent(a.hex)}${a.cs?'?callsign='+encodeURIComponent(a.cs):''}`).then(j=>j&&j.response&&typeof j.response==='object'?j.response:{}).catch(()=>({})).then(r=>{INFOR.set(k,r);return r}));
+ if(!INFO.has(k))INFO.set(k,getJSON(viaProxy(`https://api.adsbdb.com/v0/aircraft/${encodeURIComponent(a.hex)}${a.cs?'?callsign='+encodeURIComponent(a.cs):''}`)).then(j=>j&&j.response&&typeof j.response==='object'?j.response:{}).catch(()=>({})).then(r=>{INFOR.set(k,r);return r}));
  return INFO.get(k);
 }
 
@@ -931,7 +951,8 @@ function initMap(id){
  // shortcut: no fallback scope without Leaflet; the live data needs a connection anyway
  if(!window.L){box.classList.add('nomap');box.textContent='The map library could not load. Check your connection and reload.';return v}
  v.map=L.map(box,{worldCopyJump:true,zoomSnap:.5});
- L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>'}).addTo(v.map);
+ // CARTO now needs a key; OpenStreetMap's own tiles don't, and a CSS filter turns them night-mode.
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'darktiles',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(v.map);
  v.cv=document.createElement('canvas');v.cv.className='scopecv';box.appendChild(v.cv);v.g=v.cv.getContext('2d');
  v.map.on('click',e=>{const p=e.containerPoint;let best=null,bd=22;for(const a of v.list){if(!a.px)continue;const d=Math.hypot(a.px[0]-p.x,a.px[1]-p.y);if(d<bd){bd=d;best=a}}if(best)select(v,best.hex);else closeCard()});
  return v;
@@ -1010,7 +1031,11 @@ function rowEl(v,a,main,sub,nums,tag){
 }
 function emptyEl(txt){const li=document.createElement('li');li.className='empty';li.textContent=txt;return li}
 function statusLine(el,v){
- if(v.err&&!v.list.length){el.textContent=`LIVE UNAVAILABLE (${v.err})`;el.className='stat err'}
+ if(v.err&&!v.list.length){
+  el.className='stat err';
+  if(v.blocked&&!proxyBase()){el.textContent="Your browser blocked the flight-data services: they don't allow web pages to call them directly. A free proxy you own fixes it (about 2 minutes). ";const b=document.createElement('button');b.type='button';b.textContent='SET UP PROXY';b.addEventListener('click',openProxy);el.append(b)}
+  else el.textContent=`LIVE UNAVAILABLE (${v.err})${v.blocked?' · check the proxy URL':''}`;
+ }
  else if(v.src){el.textContent=`LIVE · ${v.src} · ${v.list.length} aircraft within ${v.range} NM · ${utc()}Z`;el.className='stat'}
  else{el.textContent='CONTACTING ADS-B NETWORK…';el.className='stat warn'}
 }
@@ -1222,6 +1247,19 @@ function atcFor(c,pos,a){
  return L(`${cs}, ${call}, maintain ${t[0]}.`,`${v}, ${call}, maintain ${t[1]}.`,`Maintain ${t[0]}, ${cs}.`,`Maintain ${t[1]}, ${v}.`);
 }
 
+/* --- Live-data proxy setting --- */
+const pxDlg=$('#pxDlg');
+function openProxy(){$('#pxIn').value=proxyBase();pxDlg.showModal?pxDlg.showModal():pxDlg.setAttribute('open','')}
+$('#pxOpen').addEventListener('click',openProxy);
+$('#pxForm').addEventListener('submit',e=>{
+ e.preventDefault();const u=$('#pxIn').value.trim(),inp=$('#pxIn');
+ if(u&&!/^https:\/\/[^\s/]+/i.test(u)){inp.setCustomValidity('Paste the https:// address of your Worker');inp.reportValidity();return}
+ inp.setCustomValidity('');try{u?localStorage.setItem('vhfrain.proxy',u):localStorage.removeItem('vhfrain.proxy')}catch(_){}
+ for(const k in cool)delete cool[k];for(const k in lastWhy)delete lastWhy[k];routeRest=0;ROUTES.clear();
+ if(pxDlg.close)pxDlg.close();else pxDlg.removeAttribute('open');
+ for(const k in MV){MV[k].err='';MV[k].blocked=false}renderPanel();poll(true);if(view==='focus'&&$('#opensky').checked)fetchSky();
+});
+
 /* --- Tabs + shareable links (#focus, #city-<slug>, #airport-<icao>) --- */
 const VIEWS={focus:'#vFocus',overhead:'#vOver',airport:'#vAir'};
 async function route(){
@@ -1246,9 +1284,9 @@ async function poll(force){
  polling=true;const key=v.center.join();
  try{
   const res=await fetchTraffic(v.center[0],v.center[1],v.range);if(v.center.join()!==key)return;
-  mergeList(v,res.list);v.src=res.src;v.err='';v.at=Date.now();
+  mergeList(v,res.list);v.src=res.src;v.err='';v.blocked=false;v.at=Date.now();
   resolveRoutes(v.list.slice().sort((p,q)=>p.dist-q.dist)).then(ok=>{if(ok)renderPanel(true);if(v.id==='ov')checkOverhead(v)});
- }catch(e){if(v.center.join()===key)v.err=e.message}
+ }catch(e){if(v.center.join()===key){v.err=e.message;v.blocked=!!e.blocked}}
  finally{polling=false;renderPanel(true)}
 }
 setInterval(poll,10000);
@@ -1256,7 +1294,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 
 /* ================= Keyboard ================= */
 addEventListener('keydown',e=>{
- if(e.metaKey||e.ctrlKey||e.altKey||(dlg.open))return;
+ if(e.metaKey||e.ctrlKey||e.altKey||dlg.open||$('#pxDlg').open)return;
  if(e.key==='Escape'&&!card.hidden){closeCard();renderPanel();return}
  if(e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]'))return;
  if(e.code==='Space'){e.preventDefault();power(!E.running)}
