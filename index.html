@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VHF &amp; Rain — Lo-Fi Aviation Ambience Mixer</title>
+<meta name="claude:search" content="A lo-fi aviation ambience mixer for focus sessions: procedurally generated rain on cockpit glass, distant thunder, cabin hum and VHF radio static, with simulated tower chatter and Morse airport idents. It looks like a dark ATC radar console with a sweeping green scope, amber telemetry, rotary knobs and an oscilloscope. Users can paste their own internet radio or scanner stream URL and pick airport frequency presets.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Share+Tech+Mono&display=swap">
+<style>
+/* VOICE: calm night-shift console, terse telemetry, nothing shouts except the sweep.
+   IDEA: an ATC radar room console where the mixer is part of the avionics stack.
+   PICTURE: a live sweeping approach scope with tagged traffic, plus a phosphor oscilloscope.
+   COLOUR and TYPE: obsidian #0B0E14, phosphor amber #FFB000, radar green #00FF66; Share Tech Mono readouts, JetBrains Mono labels.
+   LAYOUT: scope + oscilloscope left, mixer + VHF deck right; stacks scope-first below 900px. */
+:root{color-scheme:dark;--bg:#0B0E14;--p1:#111721;--p2:#0C1118;--line:#1D2632;--amber:#FFB000;--amber-d:#6E4C00;--green:#00FF66;--green-d:#0B4D2A;--ink:#C7D1DB;--dim:#7B8796;--red:#FF5A47}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:15px/1.5 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:clip;min-height:100vh;background:radial-gradient(120% 80% at 30% 0%,#121a26 0%,var(--bg) 60%) fixed}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:60;background:repeating-linear-gradient(to bottom,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,.45) 100%)}
+h1,h2,p{margin:0}
+button{font:inherit;font-size:13px;color:var(--ink);background:linear-gradient(#18202c,#10161f);border:1px solid #2A3544;border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer;letter-spacing:.04em}
+button:hover{border-color:var(--amber-d);color:#fff}
+button[aria-pressed=true]{color:var(--bg);background:var(--amber);border-color:var(--amber);box-shadow:0 0 14px rgba(255,176,0,.35)}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.mono{font-family:"Share Tech Mono",ui-monospace,monospace}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;padding:14px max(2vw,14px);border-bottom:1px solid var(--line);background:linear-gradient(#0f141c,#0b0f15)}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.brand svg{width:44px;height:44px;flex:none}
+.brand h1{font:400 30px/1.05 "Share Tech Mono",monospace;color:var(--amber);text-shadow:0 0 12px rgba(255,176,0,.35)}
+.brand p{font-size:13px;color:var(--dim)}
+.tele{display:flex;flex-wrap:wrap;gap:6px 18px;font:15px "Share Tech Mono",monospace;color:var(--dim)}
+.tele b{color:var(--green);font-weight:400;text-shadow:0 0 8px rgba(0,255,102,.4)}
+.tele b.off{color:var(--dim);text-shadow:none}.tele b.warn{color:var(--amber)}
+.mbox{display:flex;align-items:center;gap:12px}
+.power{min-width:132px;font-weight:800;color:var(--green);border-color:var(--green-d)}
+.power[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#03140a;box-shadow:0 0 18px rgba(0,255,102,.4)}
+.mk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim)}
+.mk .knob{width:58px}
+</style>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="#06110b" stroke="#00FF66" stroke-opacity=".5"/><circle cx="22" cy="22" r="12" fill="none" stroke="#00FF66" stroke-opacity=".25"/><path d="M22 22 L22 2 A20 20 0 0 1 39 12 Z" fill="#00FF66" fill-opacity=".35"/><circle cx="31" cy="15" r="2" fill="#FFB000"/></svg>
+    <div><h1>VHF &amp; Rain</h1><p>Lo-fi aviation ambience mixer</p></div>
+  </div>
+  <div class="tele" aria-live="polite">
+    <span>UTC <b id="utc">--:--:--</b></span>
+    <span>FREQ <b id="tFreq">119.10</b></span>
+    <span>STATUS <b id="tStat" class="off">STANDBY</b></span>
+  </div>
+  <div class="mbox">
+    <button id="power" class="power" aria-pressed="false" title="Space">▶ ENGAGE</button>
+    <div class="mk"><div id="kMaster"></div><span>MASTER<br><b id="mVal" class="mono" style="color:var(--amber);font-weight:400">75</b></span></div>
+    <button id="muteAll" aria-pressed="false" title="M">MUTE ALL</button>
+  </div>
+</header>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;padding:14px max(2vw,14px);max-width:1500px;margin:0 auto}
+.col{display:flex;flex-direction:column;gap:14px}
+.panel{background:linear-gradient(var(--p1),var(--p2));border:1px solid var(--line);border-radius:10px;padding:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 10px 30px rgba(0,0,0,.35)}
+.ph{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:10px}
+.ph h2{font:600 13px "JetBrains Mono",monospace;letter-spacing:.1em;color:var(--amber)}
+.ph .meta{font:14px "Share Tech Mono",monospace;color:var(--dim)}
+.ph .meta b{color:var(--green);font-weight:400}
+.fig{position:relative}.fig>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.scope{height:min(68vh,640px);min-height:340px;border-radius:8px;background:#05080c;border:1px solid #142019}
+.pf{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font:14px "Share Tech Mono",monospace;color:var(--dim)}
+.pf b{color:var(--green);font-weight:400}
+.sw{display:inline-flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-size:13px;color:var(--ink);user-select:none}
+.sw input{appearance:none;width:42px;height:22px;border-radius:12px;background:#1a222d;border:1px solid #2A3544;position:relative;cursor:pointer;margin:0;flex:none}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#4a5563;transition:transform .15s,background .15s}
+.sw input:checked{border-color:var(--green-d);background:#0b2416}
+.sw input:checked::after{transform:translateX(20px);background:var(--green);box-shadow:0 0 8px var(--green)}
+.osc{height:170px;border-radius:8px;background:#05080c;border:1px solid #142019}
+@media(max-width:600px){.scope{height:auto;aspect-ratio:1/1;min-height:0}}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.col{display:contents}#pRadar{order:1}#pMix{order:2}#pRadio{order:3}#pOsc{order:4}}
+</style>
+<main class="grid">
+<div class="col">
+  <section class="panel" id="pRadar" aria-labelledby="hRadar">
+    <div class="ph">
+      <h2 id="hRadar">APPROACH SCOPE</h2>
+      <span class="meta" id="apInfo">KJFK</span>
+      <label class="sw" style="margin-left:auto"><input type="checkbox" id="opensky"> Live ADS-B (OpenSky)</label>
+    </div>
+    <div class="fig scope"><canvas id="radar" aria-label="Radar scope showing aircraft around the selected airport" role="img"></canvas></div>
+    <div class="pf"><span id="trafficSrc">SIM TRAFFIC</span><span>RNG <b>40 NM</b></span><span>SWEEP <b>4.0 S</b></span><span id="apName"></span></div>
+  </section>
+  <section class="panel" id="pOsc" aria-labelledby="hOsc">
+    <div class="ph"><h2 id="hOsc">SIGNAL OSCILLOSCOPE</h2><span class="meta" id="oscInfo">NO SIGNAL</span></div>
+    <div class="fig osc"><canvas id="osc" role="img" aria-label="Live waveform of the mixed audio output"></canvas></div>
+  </section>
+</div>
+
+<div class="col">
+<style>
+.strips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.strip{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 6px;border-radius:8px;background:#0a0e14;border:1px solid #18202b}
+.strip.muted{opacity:.55}
+.sh{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;text-align:center}
+kbd{font:12px "Share Tech Mono",monospace;padding:1px 6px;border-radius:4px;border:1px solid #33404f;color:var(--amber);background:#141a23}
+.sv{text-align:center;line-height:1.2}
+.sv b{font:400 22px "Share Tech Mono",monospace;color:var(--amber)}
+.sv small{display:block;font-size:13px;color:var(--dim)}
+.meter{width:100%;height:6px;border-radius:3px;background:#141b24;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--green) 70%,var(--amber) 88%,var(--red));transition:width .08s linear}
+.strip .mute{width:100%;min-height:40px;margin-top:auto}
+.sh{min-height:42px;justify-content:center}
+.strip .mute[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#1a0400;box-shadow:0 0 12px rgba(255,90,71,.35)}
+.knob{position:relative;width:88px;aspect-ratio:1;touch-action:none;cursor:ns-resize;border-radius:50%;flex:none}
+.knob svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.knob .trk{fill:none;stroke:#1c2531;stroke-width:7;stroke-linecap:round}
+.knob .val{fill:none;stroke:var(--amber);stroke-width:7;stroke-linecap:round;filter:drop-shadow(0 0 4px rgba(255,176,0,.55))}
+.knob .cap{position:absolute;inset:18%;border-radius:50%;background:repeating-conic-gradient(from 0deg,#1b2330 0 5deg,#252f3d 5deg 10deg);box-shadow:0 6px 12px rgba(0,0,0,.6),inset 0 2px 2px rgba(255,255,255,.08),inset 0 -3px 4px rgba(0,0,0,.5);transform:rotate(var(--a,0deg))}
+.knob .cap::before{content:"";position:absolute;inset:22%;border-radius:50%;background:radial-gradient(circle at 40% 35%,#2d394a,#141a23)}
+.knob .cap i{position:absolute;left:50%;top:7%;width:3px;height:30%;margin-left:-1.5px;border-radius:2px;background:var(--green);box-shadow:0 0 6px var(--green)}
+.knob.drag .cap,.knob:focus-visible .cap{box-shadow:0 0 0 2px var(--green-d),0 6px 12px rgba(0,0,0,.6)}
+.mrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:center}
+.hint{font-size:13px;color:var(--dim)}
+@media(max-width:520px){.strips{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+  <section class="panel" id="pMix" aria-labelledby="hMix">
+    <div class="ph"><h2 id="hMix">AMBIENCE MIXER</h2><span class="meta">100% procedural · no audio files</span></div>
+    <div class="strips" id="strips"></div>
+    <div class="mrow"><button id="thunderNow">⚡ Roll thunder</button><span class="hint">Drag, scroll or use arrow keys on a knob. Double-click resets it.</span></div>
+  </section>
+
+<style>
+.freqs{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.fq{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;min-height:76px;height:auto;background:#0a0e14;border-color:#1b2430}
+.fq b{font:400 20px "Share Tech Mono",monospace;color:var(--ink)}
+.fq span{font:15px "Share Tech Mono",monospace;color:var(--green)}
+.fq small{font-size:12px;color:var(--dim)}
+.fq small.has{color:var(--amber)}
+.fq[aria-pressed=true]{background:linear-gradient(#1f1a0c,#14110a);color:var(--ink);border-color:var(--amber);box-shadow:0 0 0 1px var(--amber) inset,0 0 16px rgba(255,176,0,.18)}
+.fq[aria-pressed=true] b{color:var(--amber)}
+.sf{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.sf input{flex:1 1 240px;min-height:44px;font:16px "JetBrains Mono",monospace;color:var(--ink);background:#06090d;border:1px solid #2A3544;border-radius:6px;padding:0 12px}
+.sf input::placeholder{color:#55606e}
+.tg{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:8px;align-items:center}
+.stat{margin-top:8px;padding:10px 12px;border-radius:6px;background:#06090d;border:1px solid #18202b;font:14px "Share Tech Mono",monospace;color:var(--green);overflow-wrap:anywhere}
+.stat.warn{color:var(--amber)}.stat.err{color:var(--red)}
+.rxh{display:flex;justify-content:space-between;gap:10px;margin-top:12px;font-size:13px;color:var(--dim)}
+.rx{list-style:none;margin:6px 0 0;padding:0;font:14px/1.45 "Share Tech Mono",monospace;min-height:120px}
+.rx li{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:10px;padding:4px 0;border-bottom:1px dashed #18202b;color:var(--ink)}
+.rx li time{color:var(--dim)}.rx li em{font-style:normal;color:var(--green)}.rx li.id em{color:var(--amber)}
+.rx li:first-child{color:#fff}
+.lamp{display:inline-block;width:9px;height:9px;border-radius:50%;background:#2a333f;margin-right:6px;vertical-align:middle}
+.lamp.on{background:var(--green);box-shadow:0 0 10px var(--green)}
+</style>
+  <section class="panel" id="pRadio" aria-labelledby="hRadio">
+    <div class="ph"><h2 id="hRadio">VHF COMM DECK</h2><span class="meta"><span class="lamp" id="rxLamp"></span>RX</span></div>
+    <div class="freqs" id="freqs" role="group" aria-label="Airport frequency presets"></div>
+    <form class="sf" id="sf">
+      <label for="url" class="hint" style="flex-basis:100%">Bring your own stream: paste a direct Icecast / Shoutcast / MP3 / AAC URL</label>
+      <input id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.com:8000/stream.mp3">
+      <button type="submit">TUNE</button>
+      <button type="button" id="attach" title="Save this URL on the selected frequency card">ATTACH TO FREQ</button>
+      <button type="button" id="eject">EJECT</button>
+      <button type="button" id="help" aria-haspopup="dialog" title="How to add streams">?</button>
+    </form>
+    <div class="tg">
+      <label class="sw"><input type="checkbox" id="chatter"> Simulated VHF chatter</label>
+      <label class="sw"><input type="checkbox" id="bandpass"> Radio bandpass filter</label>
+    </div>
+    <p class="stat" id="stat" aria-live="polite">NO EXTERNAL STREAM · SIM CHATTER ON STANDBY</p>
+    <div class="rxh"><span>RX LOG</span><span>Simulated phraseology, not real traffic</span></div>
+    <ol class="rx" id="rx" aria-live="off"><li><time>--:--:--</time><em>SYS</em><span>Press ENGAGE (or Space) to power up the console.</span></li></ol>
+  </section>
+</div>
+</main>
+
+<style>
+.foot{display:flex;flex-wrap:wrap;gap:8px 22px;padding:6px max(2vw,14px) 26px;max-width:1500px;margin:0 auto;font-size:13px;color:var(--dim)}
+.foot span{display:inline-flex;gap:6px;align-items:center}
+dialog{max-width:min(640px,92vw);background:#0e131b;color:var(--ink);border:1px solid var(--amber-d);border-radius:10px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.7)}
+dialog::backdrop{background:rgba(3,5,8,.75)}
+dialog h2{font:400 26px "Share Tech Mono",monospace;color:var(--amber);margin-bottom:10px}
+dialog h3{font-size:14px;color:var(--green);margin:16px 0 4px}
+dialog p,dialog li{font-size:14px;line-height:1.6}
+dialog ul{padding-left:18px;margin:4px 0}
+dialog code{color:var(--amber);overflow-wrap:anywhere}
+dialog pre{background:#06090d;border:1px solid #1d2632;border-radius:6px;padding:10px;font-size:13px;overflow-x:auto}
+</style>
+<footer class="foot">
+  <span><kbd>Space</kbd> play / pause</span>
+  <span><kbd>M</kbd> mute all</span>
+  <span><kbd>1</kbd>–<kbd>4</kbd> toggle layers</span>
+  <span>Open source · MIT · Web Audio + Canvas, zero dependencies</span>
+</footer>
+
+<dialog id="dlg" aria-labelledby="dlgT">
+  <h2 id="dlgT">Adding a live stream</h2>
+  <p>The deck plays any <b>direct audio URL</b>: the address of the audio itself, not the web page that has a player on it.</p>
+  <h3>Finding the URL</h3>
+  <ul>
+    <li>Icecast / Shoutcast mounts look like <code>https://host:8000/stream</code> or end in <code>.mp3</code> / <code>.aac</code>.</li>
+    <li>Got a <code>.pls</code> or <code>.m3u</code> playlist? Open it in a text editor and copy the <code>http…</code> line inside.</li>
+    <li>Click <b>ATTACH TO FREQ</b> to save the URL on the selected airport card. It reloads next visit.</li>
+    <li>Only use streams you're allowed to listen to, and check each provider's terms.</li>
+  </ul>
+  <h3>If the browser blocks it</h3>
+  <ul>
+    <li><b>CORS:</b> to run audio through the bandpass EQ and oscilloscope, the stream server must send CORS headers. Without them the deck falls back to playing the stream directly, unfiltered.</li>
+    <li><b>Mixed content:</b> an <code>http://</code> stream won't play on an <code>https://</code> page. Run the app locally over http instead.</li>
+    <li><b>Hosted previews</b> (like this one inside Claude) block outside audio entirely. Download the files and run them locally.</li>
+  </ul>
+  <h3>Local CORS proxy (one command)</h3>
+<pre>npx local-cors-proxy --proxyUrl http://stream.example.com:8000
+# then tune: http://localhost:8010/proxy/stream</pre>
+  <form method="dialog" style="margin-top:16px;text-align:right"><button>CLOSE</button></form>
+</dialog>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const D=Math.PI/180;
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const utc=()=>new Date().toISOString().slice(11,19);
+const KEY='vhfrain.v1';
+const store={get(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}},set(o){try{localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}};
+
+const MORSE={A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..',0:'-----',1:'.----',2:'..---',3:'...--',4:'....-',5:'.....',6:'-....',7:'--...',8:'---..',9:'----.'};
+
+const AIRPORTS=[
+ {id:'KJFK',unit:'TWR',freq:'119.10',call:'Kennedy Tower',name:'New York · John F. Kennedy Intl',lat:40.6413,lon:-73.7781,rwys:[31,121],land:'22L',dep:'31L',air:['DAL','JBU','AAL','BAW','AFR','UAE']},
+ {id:'EGLL',unit:'APP',freq:'119.72',call:'Heathrow Director',name:'London · Heathrow',lat:51.4700,lon:-0.4543,rwys:[90],land:'27R',dep:'27L',air:['BAW','VIR','DLH','AFR','UAE','SIA']},
+ {id:'RJTT',unit:'TWR',freq:'118.10',call:'Tokyo Tower',name:'Tokyo · Haneda',lat:35.5494,lon:139.7798,rwys:[157,40],land:'34R',dep:'05',air:['JAL','ANA','SKY','ADO','APJ']},
+ {id:'KSFO',unit:'GND',freq:'121.80',call:'San Francisco Ground',name:'San Francisco Intl',lat:37.6213,lon:-122.3790,rwys:[118,28],land:'28R',dep:'01L',air:['UAL','ASA','SWA','DAL','CPA']},
+ {id:'KLAX',unit:'TWR',freq:'120.95',call:'LA Tower',name:'Los Angeles Intl',lat:33.9416,lon:-118.4085,rwys:[83],land:'24R',dep:'25R',air:['AAL','DAL','SWA','QFA','KAL']}
+];
+const CH=[
+ {id:'rain',key:'1',name:'Rain / glass',sub:'pink noise + drops',def:60},
+ {id:'thunder',key:'2',name:'Thunder',sub:'brown rumble',def:50},
+ {id:'hum',key:'3',name:'Cabin hum',sub:'60/120 Hz drone',def:30},
+ {id:'radio',key:'4',name:'VHF radio',sub:'static + comms',def:50}
+];
+
+const saved=store.get();
+const S={
+ levels:Object.assign({rain:60,thunder:50,hum:30,radio:50},saved.levels),
+ muted:Object.assign({},saved.muted),
+ master:typeof saved.master==='number'?saved.master:75,
+ masterMuted:false,
+ ap:AIRPORTS.find(a=>a.id===saved.ap)||AIRPORTS[0],
+ urls:saved.urls&&typeof saved.urls==='object'?saved.urls:{},
+ chatter:saved.chatter!==false,
+ bandpass:saved.bandpass!==false
+};
+const save=()=>store.set({levels:S.levels,muted:S.muted,master:S.master,ap:S.ap.id,urls:S.urls,chatter:S.chatter,bandpass:S.bandpass});
+
+/* ================= AmbienceEngine: every sound is synthesised, no files ================= */
+class AmbienceEngine{
+ constructor(state){this.S=state;this.ctx=null;this.audio=null;this.src=null;this.mode=null;this.streamActive=false;this.onTx=null;this.onStream=null;this.lowVoice=false}
+ init(){
+  const AC=window.AudioContext||window.webkitAudioContext;
+  const c=this.ctx=new AC();
+  this.master=c.createGain();
+  this.comp=c.createDynamicsCompressor();this.comp.threshold.value=-12;this.comp.ratio.value=4;this.comp.attack.value=.01;this.comp.release.value=.3;
+  this.analyser=c.createAnalyser();this.analyser.fftSize=2048;
+  this.master.connect(this.comp);this.comp.connect(this.analyser);this.analyser.connect(c.destination);
+  this.white=this.noise('white');this.pink=this.noise('pink');this.brown=this.noise('brown');
+  this.ch={};
+  for(const {id} of CH){const g=c.createGain();g.gain.value=0;const a=c.createAnalyser();a.fftSize=512;g.connect(a);g.connect(this.master);this.ch[id]={g,a}}
+  this.buildRain();this.buildThunder();this.buildHum();this.buildRadio();
+  const now=c.currentTime;
+  this.nextThunder=now+rnd(5,11);this.nextRadio=now+1.5;this.nextIdent=now+rnd(9,16);this.busyUntil=0;
+  this.apply();
+  this.timer=setInterval(()=>this.tick(),100);
+ }
+ biq(type,f,Q=.7,gain=0){const b=this.ctx.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=Q;b.gain.value=gain;return b}
+ // Loopable stereo noise with a crossfaded seam so the loop point never clicks.
+ noise(type,sec=6){
+  const c=this.ctx,sr=c.sampleRate,n=Math.floor(sr*sec),F=Math.floor(sr*.25),b=c.createBuffer(2,n,sr);
+  for(let ch=0;ch<2;ch++){
+   const g=new Float32Array(n+F);let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0,last=0;
+   for(let i=0;i<n+F;i++){const w=Math.random()*2-1;
+    if(type==='white')g[i]=w*.5;
+    else if(type==='pink'){b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;g[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.11;b6=w*.115926}
+    else{last=(last+.02*w)/1.02;g[i]=last*3.5}}
+   const d=b.getChannelData(ch);
+   for(let i=0;i<n;i++)d[i]=i<F?g[i]*(i/F)+g[n+i]*(1-i/F):g[i];
+  }
+  return b}
+ loop(buf,rate=1){const s=this.ctx.createBufferSource();s.buffer=buf;s.loop=true;s.playbackRate.value=rate;s.start(0,Math.random()*buf.duration);return s}
+ pan(){return this.ctx.createStereoPanner?this.ctx.createStereoPanner():null}
+
+ /* --- Rain on cockpit glass: pink bed + brown weight + gust LFO + scheduled droplets --- */
+ buildRain(){
+  const c=this.ctx,out=this.ch.rain.g;
+  const bed=this.loop(this.pink),hp=this.biq('highpass',350,.5),lp=this.biq('lowpass',7200,.4),pk=this.biq('peaking',2800,1,4);
+  this.rainAM=c.createGain();this.rainAM.gain.value=.8;
+  bed.connect(hp);hp.connect(lp);lp.connect(pk);pk.connect(this.rainAM);this.rainAM.connect(out);
+  const lfo=c.createOscillator();lfo.frequency.value=.07;const depth=c.createGain();depth.gain.value=.18;lfo.connect(depth);depth.connect(this.rainAM.gain);lfo.start();
+  const sheet=this.loop(this.brown,1.3),slp=this.biq('lowpass',900,.7),sg=c.createGain();sg.gain.value=.45;sheet.connect(slp);slp.connect(sg);sg.connect(out);
+  this.dropBus=c.createGain();this.dropBus.gain.value=.9;this.dropBus.connect(out);
+  const n=Math.floor(c.sampleRate*.035);this.dropBuf=c.createBuffer(1,n,c.sampleRate);const d=this.dropBuf.getChannelData(0);
+  for(let i=0;i<n;i++){const t=i/n;d[i]=(Math.random()*2-1)*Math.exp(-t*9)*(t<.03?t/.03:1)}
+ }
+ drop(t){
+  const c=this.ctx,s=c.createBufferSource(),f=this.biq('bandpass',rnd(1800,6800),rnd(3,9)),g=c.createGain(),p=this.pan();
+  s.buffer=this.dropBuf;s.playbackRate.value=rnd(.6,2);g.gain.value=rnd(.2,.9);
+  s.connect(f);f.connect(g);
+  if(p){p.pan.value=rnd(-.9,.9);g.connect(p);p.connect(this.dropBus)}else g.connect(this.dropBus);
+  s.onended=()=>{s.disconnect();f.disconnect();g.disconnect();p&&p.disconnect()};
+  s.start(t);
+ }
+
+ /* --- Distant thunder: brown noise, low-pass, randomised rolling envelopes --- */
+ buildThunder(){
+  const c=this.ctx,src=this.loop(this.brown,.6),hp=this.biq('highpass',25);
+  this.thLP=this.biq('lowpass',160,.8);this.thEnv=c.createGain();this.thEnv.gain.value=0;
+  src.connect(hp);hp.connect(this.thLP);this.thLP.connect(this.thEnv);this.thEnv.connect(this.ch.thunder.g);
+ }
+ roll(t=this.ctx.currentTime+.05,power=rnd(.55,1)){
+  const g=this.thEnv.gain,f=this.thLP.frequency;
+  const hold=p=>p.cancelAndHoldAtTime?p.cancelAndHoldAtTime(t):p.cancelScheduledValues(t);
+  hold(g);hold(f);
+  const bumps=3+Math.floor(Math.random()*4);let tt=t;
+  f.setTargetAtTime(200+power*300,t,.25);
+  for(let i=0;i<bumps;i++){
+   tt+=i?rnd(.35,1.3):rnd(0,.2);
+   g.setTargetAtTime(power*2.4*(1-i/bumps*.55)*rnd(.6,1),tt,rnd(.12,.45));
+   g.setTargetAtTime(power*.35,tt+rnd(.4,.9),.5);
+  }
+  g.setTargetAtTime(0,tt+1,rnd(1.8,3.5));
+  f.setTargetAtTime(110,tt+.8,2.2);
+ }
+
+ /* --- Cabin / server hum: brown-noise airframe bed + 60/120/180 Hz mains --- */
+ buildHum(){
+  const c=this.ctx,out=this.ch.hum.g;
+  const b=this.loop(this.brown,.8),lp=this.biq('lowpass',260,.7),bg=c.createGain();bg.gain.value=1.3;b.connect(lp);lp.connect(bg);bg.connect(out);
+  const w=c.createOscillator();w.frequency.value=.13;w.start();
+  [[60,.09,.25],[120,.05,.5],[180,.014,.75]].forEach(([fr,lv,wob])=>{
+   const o=c.createOscillator(),g=c.createGain(),wd=c.createGain();o.frequency.value=fr;g.gain.value=lv;wd.gain.value=wob;
+   w.connect(wd);wd.connect(o.frequency);o.connect(g);g.connect(out);o.start();
+  });
+ }
+
+ /* --- VHF radio: 300–3000 Hz static with squelch gate, chatter, Morse, stream EQ --- */
+ buildRadio(){
+  const c=this.ctx,out=this.ch.radio.g;
+  this.radioBus=c.createGain();this.radioBus.connect(out);
+  const st=this.loop(this.white),hp=this.biq('highpass',300),lp=this.biq('lowpass',3000),pk=this.biq('peaking',1800,1,3);
+  this.sq=c.createGain();this.sq.gain.value=0;
+  this.hiss=c.createGain();this.hiss.gain.value=.014;
+  st.connect(hp);hp.connect(lp);lp.connect(pk);pk.connect(this.sq);this.sq.connect(this.radioBus);pk.connect(this.hiss);this.hiss.connect(this.radioBus);
+  this.voiceIn=c.createGain();const vhp=this.biq('highpass',300),vlp=this.biq('lowpass',3000),vsh=this.shaper(18),vo=c.createGain();vo.gain.value=.5;
+  this.voiceIn.connect(vhp);vhp.connect(vlp);vlp.connect(vsh);vsh.connect(vo);vo.connect(this.radioBus);
+  // Cockpit EQ for external streams: 300 Hz HP + 3.2 kHz LP + light saturation
+  this.eqIn=c.createGain();const ehp=this.biq('highpass',300),elp=this.biq('lowpass',3200),esh=this.shaper(5),emk=c.createGain();emk.gain.value=1.5;
+  this.eqIn.connect(ehp);ehp.connect(elp);elp.connect(esh);esh.connect(emk);emk.connect(this.radioBus);
+  this.dryIn=c.createGain();this.dryIn.connect(this.radioBus);
+  const n=Math.floor(c.sampleRate*.008);this.clickBuf=c.createBuffer(1,n,c.sampleRate);const d=this.clickBuf.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(i<2?.9:0)+(Math.random()*2-1)*Math.exp(-i/(n*.18))*.7;
+ }
+ shaper(k){const s=this.ctx.createWaveShaper(),n=1024,cv=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;cv[i]=Math.tanh(k*x/4)/Math.tanh(k/4)}s.curve=cv;s.oversample='2x';return s}
+ click(t,lv=1){const s=this.ctx.createBufferSource(),g=this.ctx.createGain();s.buffer=this.clickBuf;g.gain.value=.45*lv;s.connect(g);g.connect(this.radioBus);s.onended=()=>{s.disconnect();g.disconnect()};s.start(t)}
+ squelch(t){
+  const g=this.sq.gain,d=rnd(.12,.5),l=rnd(.25,.42);
+  g.cancelScheduledValues(t);g.setValueAtTime(0,t);g.linearRampToValueAtTime(l,t+.008);g.setValueAtTime(l*.85,t+d);g.linearRampToValueAtTime(0,t+d+.03);
+  this.click(t);this.click(t+d+.03,.6);
+ }
+ // Speech-like babble: a buzzy source pushed through two moving formant filters, syllable by syllable.
+ transmit(t,dur,low){
+  const c=this.ctx,o=c.createOscillator(),f1=this.biq('bandpass',600,5),f2=this.biq('bandpass',1500,7),env=c.createGain();
+  o.type='sawtooth';const base=low?rnd(88,120):rnd(140,190);o.frequency.value=base;env.gain.value=0;
+  o.connect(f1);o.connect(f2);f1.connect(env);f2.connect(env);env.connect(this.voiceIn);
+  const eg=env.gain,end=t+dur;let tt=t+.06;
+  while(tt<end){
+   const len=rnd(.07,.2);
+   eg.setTargetAtTime(rnd(.6,1.1),tt,.012);
+   o.frequency.setTargetAtTime(base*rnd(.85,1.25),tt,.03);
+   f1.frequency.setTargetAtTime(rnd(350,950),tt,.03);
+   f2.frequency.setTargetAtTime(rnd(1000,2400),tt,.03);
+   eg.setTargetAtTime(0,tt+len,.025);
+   tt+=len+(Math.random()<.18?rnd(.12,.3):rnd(.02,.06));
+  }
+  const sg=this.sq.gain,tail=rnd(.14,.28);
+  sg.cancelScheduledValues(t);sg.setValueAtTime(0,t);sg.linearRampToValueAtTime(.07,t+.01);sg.setValueAtTime(.07,end);
+  sg.linearRampToValueAtTime(.4,end+.015);sg.setValueAtTime(.32,end+tail);sg.linearRampToValueAtTime(0,end+tail+.025); // squelch tail
+  this.click(t);this.click(end+tail+.025,.7);
+  o.onended=()=>{o.disconnect();f1.disconnect();f2.disconnect();env.disconnect()};
+  o.start(t);o.stop(end+.1);
+  return end+tail+.05;
+ }
+ // 1020 Hz Morse ident, like a VOR/ILS identifier.
+ morse(t,id){
+  const c=this.ctx,o=c.createOscillator(),g=c.createGain(),u=.075;o.frequency.value=1020;g.gain.value=0;o.connect(g);g.connect(this.voiceIn);
+  let tt=t;
+  for(const ch of id.toUpperCase()){
+   for(const s of MORSE[ch]||''){const len=s==='.'?u:u*3;g.gain.setValueAtTime(0,tt);g.gain.linearRampToValueAtTime(.28,tt+.005);g.gain.setValueAtTime(.28,tt+len-.005);g.gain.linearRampToValueAtTime(0,tt+len);tt+=len+u}
+   tt+=u*2;
+  }
+  o.onended=()=>{o.disconnect();g.disconnect()};o.start(t);o.stop(tt+.05);
+  return tt;
+ }
+ poisson(l){let L=Math.exp(-l),k=0,p=1;do{k++;p*=Math.random()}while(p>L);return k-1}
+ tick(){
+  const c=this.ctx,S=this.S;if(!c||c.state!=='running')return;
+  const now=c.currentTime;
+  if(!S.muted.rain&&S.levels.rain>0){let n=this.poisson(2.6);while(n-->0)this.drop(now+.05+Math.random()*.1)}
+  if(now>=this.nextThunder){if(!S.muted.thunder&&S.levels.thunder>0)this.roll(now+.1);this.nextThunder=now+rnd(16,48)}
+  if(S.muted.radio||S.levels.radio===0||this.streamActive||now<this.busyUntil||now<this.nextRadio)return;
+  if(S.chatter){
+   if(now>=this.nextIdent){this.busyUntil=this.morse(now+.1,S.ap.id)+.5;this.nextIdent=now+rnd(35,60);this.onTx&&this.onTx('ident')}
+   else{this.lowVoice=!this.lowVoice;this.busyUntil=this.transmit(now+.1,rnd(1.3,3.6),this.lowVoice)+.3;this.onTx&&this.onTx('voice',this.lowVoice)}
+   this.nextRadio=this.busyUntil+rnd(1.5,7);
+  }else{this.squelch(now+.1);this.busyUntil=now+.9;this.nextRadio=now+rnd(5,14)}
+ }
+ apply(){
+  if(!this.ctx)return;const S=this.S,t=this.ctx.currentTime;
+  for(const id in this.ch){const v=S.levels[id]/100;this.ch[id].g.gain.setTargetAtTime(S.muted[id]?0:v*v,t,.04)}
+  const m=S.master/100;this.master.gain.setTargetAtTime(S.masterMuted?0:m*m*1.8,t,.04);
+  this.syncDirect();
+ }
+ syncDirect(){if(this.mode!=='direct'||!this.audio)return;const S=this.S,r=S.levels.radio/100,m=S.master/100;this.audio.volume=(S.muted.radio||S.masterMuted)?0:clamp(r*r*m*m*1.5,0,1)}
+ route(){if(!this.src)return;this.src.disconnect();this.src.connect(this.S.bandpass?this.eqIn:this.dryIn)}
+ // Try through the graph first (needs CORS); fall back to direct playback without EQ.
+ async tune(url){
+  this.eject();const c=this.ctx;let a=new Audio();a.crossOrigin='anonymous';a.src=url;
+  try{await a.play();this.src=c.createMediaElementSource(a);this.route();this.mode='graph'}
+  catch(e1){
+   a.removeAttribute('src');a.load();a=new Audio(url);
+   try{await a.play()}catch(e2){throw new Error(e2&&e2.name==='NotAllowedError'?'Playback was blocked by the browser':'Stream unreachable, blocked, or not a direct audio URL')}
+   this.mode='direct';
+  }
+  this.audio=a;this.streamActive=true;
+  const t=c.currentTime;this.sq.gain.cancelScheduledValues(t);this.sq.gain.setValueAtTime(0,t);
+  a.onerror=()=>{this.eject();this.onStream&&this.onStream('error')};
+  a.onended=()=>{this.eject();this.onStream&&this.onStream('ended')};
+  this.apply();return this.mode;
+ }
+ eject(){
+  if(this.audio){this.audio.onerror=null;this.audio.onended=null;this.audio.pause();this.audio.removeAttribute('src');this.audio.load()}
+  if(this.src){this.src.disconnect();this.src=null}
+  this.audio=null;this.streamActive=false;this.mode=null;
+ }
+ async setRunning(on){if(!this.ctx)return;if(on){await this.ctx.resume();if(this.audio)this.audio.play().catch(()=>{})}else{if(this.audio)this.audio.pause();await this.ctx.suspend()}}
+ get running(){return !!this.ctx&&this.ctx.state==='running'}
+}
+const E=new AmbienceEngine(S);
+
+/* ================= Rotary knobs ================= */
+function arcPath(a0,a1,r=42){const p=a=>[50+r*Math.sin(a*D),50-r*Math.cos(a*D)];const s=p(a0),e=p(a1);return `M${s[0].toFixed(2)} ${s[1].toFixed(2)}A${r} ${r} 0 ${a1-a0>180?1:0} 1 ${e[0].toFixed(2)} ${e[1].toFixed(2)}`}
+function makeKnob(el,{value,label,def,onInput}){
+ el.classList.add('knob');el.setAttribute('role','slider');el.tabIndex=0;el.setAttribute('aria-label',label);el.setAttribute('aria-valuemin','0');el.setAttribute('aria-valuemax','100');
+ el.innerHTML=`<svg viewBox="0 0 100 100" aria-hidden="true"><path class="trk" d="${arcPath(-135,135)}"/><path class="val"/></svg><span class="cap"><i></i></span>`;
+ const val=el.querySelector('.val');let v=value,sy=0,sx=0,sv=0;
+ const set=(n,emit=true)=>{v=Math.round(clamp(n,0,100));const a=-135+v*2.7;if(v>0)val.setAttribute('d',arcPath(-135,a));else val.removeAttribute('d');el.style.setProperty('--a',a+'deg');el.setAttribute('aria-valuenow',v);el.setAttribute('aria-valuetext',v+'%');if(emit)onInput(v)};
+ el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);sy=e.clientY;sx=e.clientX;sv=v;el.classList.add('drag');el.focus();e.preventDefault()});
+ el.addEventListener('pointermove',e=>{if(el.hasPointerCapture(e.pointerId))set(sv+((sy-e.clientY)+(e.clientX-sx))*.45)});
+ const end=()=>el.classList.remove('drag');el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+ el.addEventListener('wheel',e=>{e.preventDefault();set(v+(e.deltaY<0?3:-3))},{passive:false});
+ el.addEventListener('keydown',e=>{const k={ArrowUp:2,ArrowRight:2,ArrowDown:-2,ArrowLeft:-2,PageUp:10,PageDown:-10}[e.key];if(k){e.preventDefault();set(v+k)}else if(e.key==='Home'){e.preventDefault();set(0)}else if(e.key==='End'){e.preventDefault();set(100)}});
+ el.addEventListener('dblclick',()=>set(def));
+ set(v,false);return {set};
+}
+
+/* ================= Mixer UI ================= */
+$('#strips').innerHTML=CH.map(c=>`<div class="strip" id="st-${c.id}"><div class="sh"><kbd>${c.key}</kbd><span>${c.name}</span></div><div id="kn-${c.id}"></div><div class="sv"><b id="sv-${c.id}">0</b><small>${c.sub}</small></div><div class="meter"><i id="mt-${c.id}"></i></div><button class="mute" id="mu-${c.id}" aria-pressed="false" aria-label="Mute ${c.name}">MUTE</button></div>`).join('');
+function paintMute(id){const m=!!S.muted[id];$('#mu-'+id).setAttribute('aria-pressed',m);$('#st-'+id).classList.toggle('muted',m)}
+CH.forEach(c=>{
+ makeKnob($('#kn-'+c.id),{value:S.levels[c.id],label:c.name+' volume',def:c.def,onInput:v=>{S.levels[c.id]=v;$('#sv-'+c.id).textContent=v;E.apply();save()}});
+ $('#sv-'+c.id).textContent=S.levels[c.id];paintMute(c.id);
+ $('#mu-'+c.id).addEventListener('click',()=>toggleMute(c.id));
+});
+function toggleMute(id){S.muted[id]=!S.muted[id];paintMute(id);E.apply();save();renderStatus()}
+makeKnob($('#kMaster'),{value:S.master,label:'Master volume',def:75,onInput:v=>{S.master=v;$('#mVal').textContent=v;E.apply();save()}});
+$('#mVal').textContent=S.master;
+function toggleMuteAll(){S.masterMuted=!S.masterMuted;$('#muteAll').setAttribute('aria-pressed',S.masterMuted);E.apply();renderStatus()}
+$('#muteAll').addEventListener('click',toggleMuteAll);
+$('#thunderNow').addEventListener('click',async()=>{if(!E.running)await power(true);E.roll()});
+
+async function power(on){
+ if(!E.ctx){try{E.init()}catch(e){setStat('Web Audio is not available in this browser.','err');return}}
+ await E.setRunning(on);
+ $('#power').setAttribute('aria-pressed',E.running);$('#power').textContent=E.running?'❚❚ HOLD':'▶ ENGAGE';
+ if(E.running&&$('#rx').dataset.fresh!=='0'){$('#rx').dataset.fresh='0';$('#rx').innerHTML='';log('SYS',`Console online. Monitoring ${S.ap.id} ${S.ap.unit} ${S.ap.freq}.`)}
+ renderStatus();
+}
+$('#power').addEventListener('click',()=>power(!E.running));
+function renderStatus(){
+ const t=$('#tStat');
+ if(!E.running){t.textContent='STANDBY';t.className='off'}
+ else if(S.masterMuted){t.textContent='MUTED';t.className='warn'}
+ else{t.textContent='ON AIR';t.className=''}
+ $('#tFreq').textContent=S.ap.freq;
+ if(!E.streamActive)setStat(S.chatter?`NO EXTERNAL STREAM · SIM CHATTER ${E.running?'ACTIVE':'ON STANDBY'} · ${S.ap.id}`:'NO EXTERNAL STREAM · SQUELCH ONLY');
+}
+
+/* ================= Radio deck ================= */
+function setStat(msg,kind){const s=$('#stat');s.textContent=msg;s.className='stat'+(kind?' '+kind:'')}
+function renderFreqs(){
+ $('#freqs').innerHTML=AIRPORTS.map(a=>`<button type="button" class="fq" data-id="${a.id}" aria-pressed="${a===S.ap}"><b>${a.id}</b><span>${a.unit} ${a.freq}</span><small class="${S.urls[a.id]?'has':''}">${S.urls[a.id]?'● stream attached':a.call}</small></button>`).join('');
+}
+renderFreqs();
+$('#freqs').addEventListener('click',e=>{
+ const b=e.target.closest('.fq');if(!b)return;
+ S.ap=AIRPORTS.find(a=>a.id===b.dataset.id);save();renderFreqs();selectAirport();
+ const u=S.urls[S.ap.id];
+ if(u){$('#url').value=u;if(E.running)tune(u)}
+ else if(E.streamActive){E.eject();renderStatus()}
+ if(E.running)log('SYS',`Retuned to ${S.ap.id} ${S.ap.unit} ${S.ap.freq}.`);
+});
+async function tune(url){
+ if(!/^https?:\/\//i.test(url)){setStat('Enter a full http:// or https:// stream URL.','err');return}
+ if(location.protocol==='https:'&&/^http:/i.test(url))setStat('HTTP stream on an HTTPS page: the browser may block it (mixed content). Trying…','warn');
+ else setStat('TUNING… '+url,'warn');
+ if(!E.running)await power(true);
+ try{
+  const mode=await E.tune(url);
+  setStat(mode==='graph'?`RX EXTERNAL · ${S.bandpass?'COCKPIT EQ ON':'EQ BYPASSED'} · ${url}`:`RX EXTERNAL (DIRECT, NO CORS) · EQ + scope bypassed · ${url}`,mode==='graph'?'':'warn');
+  log('SYS','External stream locked.');renderFreqsLamp();
+ }catch(err){setStat(`${err.message}. Falling back to simulated chatter. Tap ? for help.`,'err');renderFreqsLamp()}
+}
+function renderFreqsLamp(){$('#rxLamp').classList.toggle('on',E.streamActive)}
+E.onStream=kind=>{setStat(kind==='ended'?'Stream ended. Back to simulated chatter.':'Stream dropped or failed. Back to simulated chatter.','err');renderFreqsLamp()};
+$('#sf').addEventListener('submit',e=>{e.preventDefault();tune($('#url').value.trim())});
+$('#attach').addEventListener('click',()=>{const u=$('#url').value.trim();if(u&&!/^https?:\/\//i.test(u)){setStat('Enter a full http:// or https:// URL to attach.','err');return}if(u)S.urls[S.ap.id]=u;else delete S.urls[S.ap.id];save();renderFreqs();setStat(u?`Stream attached to ${S.ap.id} ${S.ap.freq}.`:`Stream detached from ${S.ap.id}.`)});
+$('#eject').addEventListener('click',()=>{E.eject();renderFreqsLamp();renderStatus()});
+const dlg=$('#dlg');$('#help').addEventListener('click',()=>{dlg.showModal?dlg.showModal():dlg.setAttribute('open','')});
+$('#chatter').checked=S.chatter;$('#bandpass').checked=S.bandpass;
+$('#chatter').addEventListener('change',e=>{S.chatter=e.target.checked;save();renderStatus()});
+$('#bandpass').addEventListener('change',e=>{S.bandpass=e.target.checked;save();E.route();if(E.streamActive&&E.mode==='graph')setStat(`RX EXTERNAL · ${S.bandpass?'COCKPIT EQ ON':'EQ BYPASSED'}`)});
+
+function log(who,text,cls){
+ const li=document.createElement('li');if(cls)li.className=cls;
+ const t=document.createElement('time');t.textContent=utc()+'Z';const w=document.createElement('em');w.textContent=who;const s=document.createElement('span');s.textContent=text;
+ li.append(t,w,s);const rx=$('#rx');rx.prepend(li);while(rx.children.length>6)rx.lastChild.remove();
+}
+function phrase(ap,cs){
+ const fl=Math.round(rnd(18,37))*10,c=ap.call;
+ return pick([
+  `${cs}, ${c}, runway ${ap.land}, wind 240 at 9, cleared to land.`,
+  `${c}, ${cs}, holding short runway ${ap.dep}, ready.`,
+  `${cs}, climb and maintain flight level ${fl}.`,
+  `${cs}, contact departure, good day.`,
+  `${cs}, descend and maintain 4,000, reduce speed 210.`,
+  `${cs}, traffic two o'clock, eight miles, opposite direction.`,
+  `${cs}, turn left heading 270, vectors for the approach.`
+ ]);
+}
+E.onTx=(kind,low)=>{
+ const lamp=$('#rxLamp');lamp.classList.add('on');setTimeout(()=>lamp.classList.toggle('on',E.streamActive),2200);
+ if(kind==='ident'){log('IDENT',`${S.ap.id}  ${[...S.ap.id].map(ch=>MORSE[ch]).join('  ')}  (1020 Hz)`,'id');return}
+ const cs=R.ac.length?pick(R.ac).cs:'N123AB';
+ log(low?'ATC':'ACFT',low?phrase(S.ap,cs):`${S.ap.call}, ${cs}, ${pick(['wilco','roger','with you, flight level 240','request higher','copy the traffic'])}.`);
+};
+
+/* ================= Radar ================= */
+const R={cv:$('#radar'),ac:[],period:4,range:40,prev:0,src:'sim',timer:null};
+const rx2=R.cv.getContext('2d');
+function spawn(kind){
+ const ap=S.ap,a={cs:pick(ap.air)+Math.floor(rnd(10,2999)),trail:[],paint:null,paintT:-1e9,kind};
+ if(kind==='dep'){a.x=rnd(-1,1);a.y=rnd(-1,1);a.hdg=rnd(0,360);a.kt=rnd(170,230);a.alt=rnd(800,2500);a.vs=rnd(1800,3000);a.cap=Math.round(rnd(24,37))*1000}
+ else{const b=rnd(0,360);a.x=Math.sin(b*D)*R.range*.98;a.y=Math.cos(b*D)*R.range*.98;
+  if(kind==='arr'){a.hdg=(b+180+rnd(-25,25))%360;a.kt=rnd(230,300);a.alt=rnd(9000,16000);a.vs=-rnd(700,1400)}
+  else{a.hdg=(b+180+rnd(-60,60)+360)%360;a.kt=rnd(430,500);a.alt=Math.round(rnd(30,41))*1000;a.vs=0}}
+ return a;
+}
+function seedTraffic(){
+ R.ac=[];R.src='sim';
+ for(let i=0;i<10;i++){const a=spawn(pick(['arr','arr','dep','ovf','ovf']));const adv=rnd(0,a.kind==='dep'?18:24);a.x+=Math.sin(a.hdg*D)*adv;a.y+=Math.cos(a.hdg*D)*adv;a.alt=clamp(a.alt+a.vs*(adv/a.kt)*60,1500,a.cap||45000);R.ac.push(a)}
+ $('#trafficSrc').innerHTML=`SIM TRAFFIC · <b>${R.ac.length} TGT</b>`;
+}
+function selectAirport(){
+ const ap=S.ap;
+ $('#apInfo').innerHTML=`<b>${ap.id}</b> ${Math.abs(ap.lat).toFixed(4)}${ap.lat>=0?'N':'S'} ${Math.abs(ap.lon).toFixed(4)}${ap.lon>=0?'E':'W'}`;
+ $('#apName').textContent=ap.name;$('#tFreq').textContent=ap.freq;
+ if($('#opensky').checked)fetchSky();else seedTraffic();
+ renderStatus();
+}
+function updateTraffic(dt){
+ for(const a of R.ac){
+  const d=a.kt/3600*dt;a.x+=Math.sin(a.hdg*D)*d;a.y+=Math.cos(a.hdg*D)*d;
+  a.alt=Math.max(0,a.alt+a.vs/60*dt);
+  if(a.kind==='arr'){a.alt=Math.max(1500,a.alt);const brg=(Math.atan2(-a.x,-a.y)/D+360)%360,diff=((brg-a.hdg+540)%360)-180;a.hdg=(a.hdg+clamp(diff,-1,1)*dt*1.5+360)%360;if(Math.hypot(a.x,a.y)<8)a.kt=Math.max(150,a.kt-dt*1.5)}
+  if(a.kind==='dep'&&a.alt>=a.cap){a.alt=a.cap;a.vs=0}
+ }
+ if(R.src==='sim'){
+  R.ac=R.ac.filter(a=>!(a.kind==='arr'&&Math.hypot(a.x,a.y)<1.2)&&Math.hypot(a.x,a.y)<R.range*1.1);
+  while(R.ac.length<10)R.ac.push(spawn(pick(['arr','dep','ovf'])));
+ }
+}
+async function fetchSky(){
+ const ap=S.ap,dLat=R.range/60,dLon=dLat/Math.cos(ap.lat*D);
+ const url=`https://opensky-network.org/api/states/all?lamin=${(ap.lat-dLat).toFixed(3)}&lomin=${(ap.lon-dLon).toFixed(3)}&lamax=${(ap.lat+dLat).toFixed(3)}&lomax=${(ap.lon+dLon).toFixed(3)}`;
+ const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
+ try{
+  const r=await fetch(url,{signal:ctl.signal});
+  if(r.status===429)throw new Error('rate-limited');if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();if(S.ap!==ap||!$('#opensky').checked)return;
+  const old=new Map(R.ac.filter(a=>a.id).map(a=>[a.id,a]));
+  R.ac=(j.states||[]).filter(s=>s[5]!=null&&s[6]!=null&&!s[8]).map(s=>{
+   const a=old.get(s[0])||{id:s[0],trail:[],paint:null,paintT:-1e9};
+   a.kind='live';a.cs=String(s[1]||'').trim()||String(s[0]).toUpperCase();
+   a.x=(s[5]-ap.lon)*60*Math.cos(ap.lat*D);a.y=(s[6]-ap.lat)*60;
+   a.alt=(s[7]??s[13]??0)*3.28084;a.kt=(s[9]||0)*1.94384;a.hdg=s[10]||0;a.vs=(s[11]||0)*196.85;return a;
+  });
+  R.src='live';$('#trafficSrc').innerHTML=`LIVE ADS-B · OPENSKY · <b>${R.ac.length} TGT</b> · ${utc()}Z`;
+ }catch(e){
+  const why=e.name==='AbortError'?'timeout':e instanceof TypeError?'network/CORS blocked':e.message;
+  if(R.src!=='sim'||!R.ac.length)seedTraffic();
+  const el=$('#trafficSrc');el.textContent=`OPENSKY UNAVAILABLE (${why}) · SIM TRAFFIC · `;const bb=document.createElement('b');bb.textContent=R.ac.length+' TGT';el.append(bb);
+ }finally{clearTimeout(to)}
+}
+$('#opensky').addEventListener('change',e=>{clearInterval(R.timer);if(e.target.checked){$('#trafficSrc').textContent='CONTACTING OPENSKY…';fetchSky();R.timer=setInterval(fetchSky,15000)}else seedTraffic()});
+
+function fit(cv){const r=cv.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}return {w:r.width,h:r.height,d}}
+const crossed=(p,c,b)=>c>=p?(b>p&&b<=c):(b>p||b<=c);
+const altTxt=a=>a>=10000?'FL'+String(Math.round(a/100)).padStart(3,'0'):'A'+String(Math.round(a/100)).padStart(3,'0');
+function drawRadar(now){
+ const {w,h,d}=fit(R.cv),g=rx2;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+ const cx=w/2,cy=h/2,Rr=Math.min(w,h)/2-22,k=Rr/R.range,small=Rr<170;
+ const bg=g.createRadialGradient(cx,cy,0,cx,cy,Rr);bg.addColorStop(0,'#07170e');bg.addColorStop(1,'#030806');
+ g.fillStyle=bg;g.beginPath();g.arc(cx,cy,Rr,0,Math.PI*2);g.fill();
+ g.lineWidth=1;g.font='12px "Share Tech Mono", monospace';g.textAlign='left';g.textBaseline='alphabetic';
+ for(let i=1;i<=4;i++){g.strokeStyle=`rgba(0,255,102,${i===4?.4:.16})`;g.beginPath();g.arc(cx,cy,Rr*i/4,0,Math.PI*2);g.stroke();if(!small||i%2===0){g.fillStyle='rgba(0,255,102,.45)';g.fillText(String(R.range*i/4),cx+4,cy-Rr*i/4+13)}}
+ for(let a=0;a<360;a+=10){const s=Math.sin(a*D),c=Math.cos(a*D),l=a%30===0?10:5;g.strokeStyle='rgba(0,255,102,.4)';g.beginPath();g.moveTo(cx+s*Rr,cy-c*Rr);g.lineTo(cx+s*(Rr-l),cy-c*(Rr-l));g.stroke();
+  if(a%30===0&&(!small||a%90===0)){g.fillStyle='rgba(0,255,102,.6)';g.textAlign='center';g.fillText(String(a).padStart(3,'0'),cx+s*(Rr+12),cy-c*(Rr+12)+4);g.textAlign='left'}}
+ g.strokeStyle='rgba(0,255,102,.12)';g.beginPath();g.moveTo(cx-Rr,cy);g.lineTo(cx+Rr,cy);g.moveTo(cx,cy-Rr);g.lineTo(cx,cy+Rr);g.stroke();
+ g.strokeStyle='#FFB000';g.lineWidth=3;g.lineCap='round';
+ for(const r of S.ap.rwys){const s=Math.sin(r*D),c=Math.cos(r*D),L=Math.max(9,k*1.6);g.beginPath();g.moveTo(cx-s*L,cy+c*L);g.lineTo(cx+s*L,cy-c*L);g.stroke()}
+ g.lineWidth=1;g.lineCap='butt';
+ const ang=(now/1000/R.period*360)%360;
+ for(const a of R.ac){const b=(Math.atan2(a.x,a.y)/D+360)%360;if(crossed(R.prev,ang,b)){if(a.paint){a.trail.push(a.paint);if(a.trail.length>6)a.trail.shift()}a.paint={x:a.x,y:a.y,alt:a.alt,kt:a.kt,hdg:a.hdg};a.paintT=now}}
+ R.prev=ang;
+ g.save();g.beginPath();g.arc(cx,cy,Rr,0,Math.PI*2);g.clip();
+ for(let i=0;i<36;i++){const a0=(ang-i*1.4-1.4-90)*D,a1=(ang-i*1.4-90)*D;g.fillStyle=`rgba(0,255,102,${.2*(1-i/36)})`;g.beginPath();g.moveTo(cx,cy);g.arc(cx,cy,Rr,a0,a1);g.closePath();g.fill()}
+ g.strokeStyle='rgba(120,255,170,.9)';g.shadowColor='#00FF66';g.shadowBlur=10;g.lineWidth=2;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+Math.sin(ang*D)*Rr,cy-Math.cos(ang*D)*Rr);g.stroke();g.shadowBlur=0;g.lineWidth=1;
+ for(const a of R.ac){
+  if(!a.paint)continue;
+  const age=(now-a.paintT)/(R.period*1000),al=Math.max(.2,1-age*.8);
+  a.trail.forEach((p,i)=>{g.fillStyle=`rgba(0,255,102,${al*.6*(i+1)/a.trail.length})`;g.fillRect(cx+p.x*k-1.5,cy-p.y*k-1.5,3,3)});
+  const x=cx+a.paint.x*k,y=cy-a.paint.y*k,p=a.paint;
+  if(Math.hypot(x-cx,y-cy)>Rr)continue;
+  const v=p.kt/60*k;g.strokeStyle=`rgba(0,255,102,${al*.7})`;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.sin(p.hdg*D)*v,y-Math.cos(p.hdg*D)*v);g.stroke();
+  g.fillStyle=`rgba(0,255,102,${al})`;g.shadowColor='#00FF66';g.shadowBlur=8*al;g.fillRect(x-3,y-3,6,6);g.shadowBlur=0;
+  const sd=x>cx+Rr*.45?-1:1;
+  g.strokeStyle=`rgba(255,176,0,${al*.5})`;g.beginPath();g.moveTo(x+4*sd,y-4);g.lineTo(x+14*sd,y-14);g.stroke();
+  g.textAlign=sd>0?'left':'right';
+  g.fillStyle=`rgba(255,176,0,${Math.max(.35,al)})`;g.font='13px "Share Tech Mono", monospace';g.fillText(a.cs,x+16*sd,y-18);
+  if(!small){g.font='12px "Share Tech Mono", monospace';g.fillText(`${altTxt(p.alt)} ${Math.round(p.kt)} KT`,x+16*sd,y-5)}
+  g.textAlign='left';
+ }
+ g.restore();
+ g.fillStyle='rgba(255,176,0,.9)';g.font='14px "Share Tech Mono", monospace';g.fillText(`${S.ap.id} ${S.ap.unit} ${S.ap.freq}`,10,20);
+ g.fillStyle='rgba(0,255,102,.55)';g.font='12px "Share Tech Mono", monospace';g.fillText(R.src==='live'?'ADS-B LIVE':'SIM',10,36);
+}
+
+/* ================= Oscilloscope + meters ================= */
+const ox=$('#osc').getContext('2d'),td=new Float32Array(2048),tm=new Float32Array(512);
+function drawOsc(){
+ const {w,h,d}=fit($('#osc')),g=ox;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+ g.strokeStyle='rgba(0,255,102,.09)';g.lineWidth=1;g.beginPath();
+ for(let i=1;i<10;i++){g.moveTo(w*i/10,0);g.lineTo(w*i/10,h)}for(let i=1;i<4;i++){g.moveTo(0,h*i/4);g.lineTo(w,h*i/4)}g.stroke();
+ const mid=h/2;g.strokeStyle='#00FF66';g.shadowColor='#00FF66';g.shadowBlur=8;g.lineWidth=1.6;g.beginPath();
+ if(!E.running){g.moveTo(0,mid);g.lineTo(w,mid);g.stroke();g.shadowBlur=0;$('#oscInfo').textContent='NO SIGNAL';return}
+ E.analyser.getFloatTimeDomainData(td);
+ let st=0;for(let i=1;i<1024;i++)if(td[i-1]<0&&td[i]>=0){st=i;break}
+ let pk=0,sum=0;for(let i=0;i<td.length;i++){const v=Math.abs(td[i]);if(v>pk)pk=v;sum+=td[i]*td[i]}
+ const gain=clamp(.9/Math.max(pk,1e-4),1,12),N=1024;
+ for(let i=0;i<N;i++){const x=i/(N-1)*w,y=mid-clamp(td[st+i]*gain,-1,1)*h*.45;i?g.lineTo(x,y):g.moveTo(x,y)}
+ g.stroke();g.shadowBlur=0;
+ const db=10*Math.log10(sum/td.length+1e-12);
+ $('#oscInfo').textContent=`RMS ${db<-90?'−∞':db.toFixed(1)} dBFS · AUTO ×${gain.toFixed(1)}`;
+}
+function drawMeters(){
+ for(const {id} of CH){let w=0;if(E.running){E.ch[id].a.getFloatTimeDomainData(tm);let s=0;for(let i=0;i<tm.length;i++)s+=tm[i]*tm[i];const db=10*Math.log10(s/tm.length+1e-12);w=clamp((db+60)/54,0,1)}$('#mt-'+id).style.width=(w*100).toFixed(1)+'%'}
+}
+
+let last=performance.now();
+function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;updateTraffic(dt);drawRadar(now);drawOsc();drawMeters();requestAnimationFrame(frame)}
+
+/* ================= Keyboard ================= */
+addEventListener('keydown',e=>{
+ if(e.metaKey||e.ctrlKey||e.altKey||(dlg.open))return;
+ if(e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]'))return;
+ if(e.code==='Space'){e.preventDefault();power(!E.running)}
+ else if(e.key==='m'||e.key==='M')toggleMuteAll();
+ else if(['1','2','3','4'].includes(e.key))toggleMute(CH[+e.key-1].id);
+});
+$('#power').addEventListener('keydown',e=>{if(e.code==='Space')e.preventDefault()});
+
+setInterval(()=>{$('#utc').textContent=utc()},1000);$('#utc').textContent=utc();
+if(S.urls[S.ap.id])$('#url').value=S.urls[S.ap.id];
+selectAirport();renderStatus();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
