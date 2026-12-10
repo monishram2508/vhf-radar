@@ -760,7 +760,9 @@ async function getJSON(url,opt){
  try{
   const r=await fetch(url,Object.assign({signal:ctl.signal},opt));
   if(r.status===204)return {};
-  if(!r.ok){const e=new Error(r.status===429?'rate-limited':'HTTP '+r.status);e.status=r.status;e.retry=+r.headers.get('Retry-After')||0;throw e}
+  if(!r.ok){const e=new Error(r.status===429?'rate-limited':'HTTP '+r.status);e.status=r.status;e.retry=+r.headers.get('Retry-After')||0;
+   try{const t=await r.text();let m=t;try{const j=JSON.parse(t);m=j.message||j.error||j.detail||t}catch(_){}e.msg=String(m).slice(0,200)}catch(_){}
+   throw e}
   return await r.json();
  }finally{clearTimeout(to)}
 }
@@ -1110,11 +1112,20 @@ function fidsRows(list,dir){
   return {no:String(f.number||''),air:String(f.airline&&f.airline.name||''),place:String(oa.municipalityName||oa.name||''),code:String(oa.iata||oa.icao||''),sch:hhmm(t(here.scheduledTime)||here.scheduledTimeLocal),rev:hhmm(t(here.revisedTime)||t(here.predictedTime)),gate:String(here.gate||''),term:String(here.terminal||''),st:String(f.status||'')};
  }).sort((p,q)=>p.sch<q.sch?-1:p.sch>q.sch?1:0);
 }
+const FIDS_INFLIGHT={},FIDS_ERR={};
 async function loadFids(icao,force){
  const ck='vhfrain.fids.'+icao;let c=null;try{c=JSON.parse(lsGet(ck)||'null')}catch(e){}
  if(!force&&c&&Date.now()-c.t<15*60000)return c;
- const j=await getJSON(`https://aerodatabox.p.rapidapi.com/flights/airports/icao/${icao}?offsetMinutes=-60&durationMinutes=720&withLeg=true&direction=Both&withCancelled=true&withCodeshared=false&withCargo=false&withPrivate=false&withLocation=false`,{headers:{'X-RapidAPI-Key':lsGet(FKEY)||'','X-RapidAPI-Host':'aerodatabox.p.rapidapi.com'}});
- const o={t:Date.now(),arr:fidsRows(j.arrivals,'arr'),dep:fidsRows(j.departures,'dep')};lsSet(ck,JSON.stringify(o));return o;
+ if(FIDS_INFLIGHT[icao])return FIDS_INFLIGHT[icao];
+ const fe=FIDS_ERR[icao];if(!force&&fe&&Date.now()-fe.t<20000)throw fe.e; // don't re-ask on every tab click right after a failure
+ const go=()=>getJSON(`https://aerodatabox.p.rapidapi.com/flights/airports/icao/${icao}?offsetMinutes=-60&durationMinutes=720&withLeg=true&direction=Both&withCancelled=true&withCodeshared=false&withCargo=false&withPrivate=false&withLocation=false`,{headers:{'X-RapidAPI-Key':lsGet(FKEY)||'','X-RapidAPI-Host':'aerodatabox.p.rapidapi.com'}});
+ return FIDS_INFLIGHT[icao]=(async()=>{
+  try{
+   let j;try{j=await go()}catch(e){if(e.status!==429||/month|quota/i.test(e.msg||''))throw e;await new Promise(r=>setTimeout(r,1600));j=await go()}
+   const o={t:Date.now(),arr:fidsRows(j.arrivals,'arr'),dep:fidsRows(j.departures,'dep')};lsSet(ck,JSON.stringify(o));delete FIDS_ERR[icao];return o;
+  }catch(e){FIDS_ERR[icao]={t:Date.now(),e};throw e}
+  finally{delete FIDS_INFLIGHT[icao]}
+ })();
 }
 async function renderSched(a,force){
  const box=$('#board');
@@ -1135,7 +1146,11 @@ async function renderSched(a,force){
   const ctl=document.createElement('div');ctl.className='mrow';ctl.innerHTML='<button type="button" id="fRef">REFRESH</button><button type="button" id="fForget">FORGET KEY</button>';box.append(ctl);
   $('#fRef').addEventListener('click',()=>renderSched(a,true));$('#fForget').addEventListener('click',()=>{lsSet(FKEY,null);renderSched(a)});
  }catch(e){
-  $('#boardNote').textContent=e.status===401||e.status===403?'AeroDataBox rejected the key. Check it, and that you subscribed to the free plan on RapidAPI.':e.status===429?'Your AeroDataBox monthly units are used up (or you hit the per-second limit). Live boards still work.':`Couldn't load the schedule (${why(e)}).`;
+  const said=e.msg?` RapidAPI says: "${e.msg}"`:'';
+  $('#boardNote').textContent=(e.status===403&&/subscri/i.test(e.msg||'')?"Your key works, but it isn't subscribed to AeroDataBox yet. On RapidAPI, open AeroDataBox → Pricing and subscribe to Basic (free).":
+   e.status===401||e.status===403?'AeroDataBox rejected the key. Check you copied the X-RapidAPI-Key value.':
+   e.status===429?(/month|quota/i.test(e.msg||'')?'Your AeroDataBox monthly units are used up. Live boards still work.':'AeroDataBox said "too many requests" twice in a row. The free plan allows 1 request per second; wait a few seconds and try again.'):
+   `Couldn't load the schedule (${why(e)}).`)+said;
   box.innerHTML='<div class="mrow"><button type="button" id="fRetry">TRY AGAIN</button><button type="button" id="fForget">FORGET KEY</button></div>';
   $('#fRetry').addEventListener('click',()=>renderSched(a,true));$('#fForget').addEventListener('click',()=>{lsSet(FKEY,null);renderSched(a)});
  }
