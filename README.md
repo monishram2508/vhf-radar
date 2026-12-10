@@ -118,7 +118,7 @@ All free and keyless, tried in this order (through your proxy if one is set). A 
 | [adsbdb](https://www.adsbdb.com) | aircraft details and photos | — |
 | [AeroDataBox](https://aerodatabox.com) | scheduled boards (optional, your key) | free Basic plan quota |
 
-The app only polls the tab you're looking at (every 10 s) and pauses when the page is hidden. Coverage depends on volunteer receivers, so some regions show fewer aircraft than are really flying.
+The app only polls the tab you're looking at (every 15 s) and pauses when the page is hidden. Through a Cloudflare Worker proxy, airplanes.live, adsb.fi and OpenSky currently refuse requests, so adsb.lol carries the load; its unkeyed limit is 500 requests a day per IP, roughly two hours of continuous live view. When a source refuses or rate-limits, the app backs off and the status line says which. Coverage depends on volunteer receivers, so some regions show fewer aircraft than are really flying.
 
 Static data in `data/` was generated from [OurAirports](https://ourairports.com/data/) (public domain), [airportsdata](https://github.com/mborsetti/airportsdata) (MIT) for time zones, and [GeoNames](https://www.geonames.org) cities (CC BY 4.0). The map uses OpenStreetMap's standard tiles (© OpenStreetMap contributors), darkened with a CSS filter and drawn with [Leaflet](https://leafletjs.com). CARTO's dark tiles now require an API key, so they aren't used.
 

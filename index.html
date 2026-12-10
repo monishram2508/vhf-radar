@@ -790,15 +790,18 @@ const why=e=>e.name==='AbortError'?'timeout':e instanceof TypeError?'blocked':e.
 const normV2=a=>{const gnd=a.alt_baro==='ground';return {hex:String(a.hex||'').toLowerCase(),cs:String(a.flight||'').trim().toUpperCase(),reg:String(a.r||''),type:String(a.t||''),desc:String(a.desc||''),lat:+a.lat,lon:+a.lon,alt:gnd?0:(+a.alt_baro||+a.alt_geom||0),gnd,kt:+a.gs||0,hdg:+(a.track??a.true_heading??a.mag_heading??0),vs:+(a.baro_rate??a.geom_rate??0),sqk:String(a.squawk||''),t:Date.now()-(+(a.seen_pos??a.seen)||0)*1000}};
 const normOS=s=>({hex:String(s[0]||'').toLowerCase(),cs:String(s[1]||'').trim().toUpperCase(),reg:'',type:'',desc:'',lat:+s[6],lon:+s[5],alt:(s[7]??s[13]??0)*3.28084,gnd:!!s[8],kt:(s[9]||0)*1.94384,hdg:s[10]||0,vs:(s[11]||0)*196.85,sqk:String(s[14]||''),t:Date.now()});
 async function fetchTraffic(la,lo,r){
- const errs=[];
+ // Coverage differs by network and region, so an empty answer doesn't end the search: the first non-empty one wins.
+ const errs=[];let empty=null;
  for(const s of LIVE_SRC){
   if((cool[s.name]||0)>Date.now()){errs.push(`${s.name} ${lastWhy[s.name]||'resting'}`);continue}
   try{
    const j=await getJSON(viaProxy(s.url((+la).toFixed(4),(+lo).toFixed(4),r)));
    const raw=s.os?(j.states||[]):(j.ac||j.aircraft||[]);
-   return {src:s.name,list:raw.map(s.os?normOS:normV2).filter(a=>a.hex&&isFinite(a.lat)&&isFinite(a.lon))};
-  }catch(e){cool[s.name]=Date.now()+(e.retry||(e.status===429?600:e.name==='AbortError'?60:300))*1000;lastWhy[s.name]=why(e);errs.push(`${s.name} ${lastWhy[s.name]}`)}
+   const res={src:s.name,list:raw.map(s.os?normOS:normV2).filter(a=>a.hex&&isFinite(a.lat)&&isFinite(a.lon))};
+   if(res.list.length)return res;empty=empty||res;
+  }catch(e){cool[s.name]=Date.now()+(e.retry||(e.status===429?600:e.status===401||e.status===403?1800:e.name==='AbortError'?60:300))*1000;lastWhy[s.name]=why(e);errs.push(`${s.name} ${lastWhy[s.name]}`)}
  }
+ if(empty)return empty;
  const err=new Error(errs.join(', '));err.blocked=LIVE_SRC.every(s=>lastWhy[s.name]==='blocked');throw err;
 }
 function setTraffic(pre,bold,post){const el=$('#trafficSrc'),b=document.createElement('b');b.textContent=bold;el.textContent=pre;el.append(b,post||'')}
@@ -1289,7 +1292,7 @@ async function poll(force){
  }catch(e){if(v.center.join()===key){v.err=e.message;v.blocked=!!e.blocked}}
  finally{polling=false;renderPanel(true)}
 }
-setInterval(poll,10000);
+setInterval(poll,15000); // dead reckoning keeps blips moving between polls; slower polling stretches free quotas
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 
 /* ================= Keyboard ================= */
