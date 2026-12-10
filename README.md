@@ -1,6 +1,13 @@
 # VHF & Rain: Lo-Fi Aviation Ambience Mixer
 
-A focus-and-coding ambience mixer that looks like an ATC radar console. Rain on cockpit glass, distant thunder, cabin hum and VHF radio static are all synthesised live with the Web Audio API. No audio files, no dependencies, no build step. It works offline as soon as you open it.
+A focus-and-coding ambience mixer that looks like an ATC radar console, plus a live flight-tracking side. Rain on cockpit glass, distant thunder, cabin hum and VHF radio static are all synthesised live with the Web Audio API, with no audio files and no build step.
+
+Three tabs:
+- **Focus**: the ambience mixer, radar scope, VHF deck and oscilloscope.
+- **Overhead**: pick a city (or use your location) and see every aircraft above it right now on a dark map with a radar sweep.
+- **Airport**: pick any of 1,100+ airports and get live traffic around it, arrivals and departures boards, its real radio frequencies, and simulated ATC that talks to the actual flights nearby.
+
+Shareable links open straight into a view: `#focus`, `#city-hyderabad-in`, `#airport-omdb`, `#airport-vohs`.
 
 ## Run it
 
@@ -8,7 +15,7 @@ A focus-and-coding ambience mixer that looks like an ATC radar console. Rain on 
 python3 -m http.server 8080
 ```
 
-Then open <http://localhost:8080>. You can also double-click `index.html`, but some browsers restrict network requests from `file://` pages, so the OpenSky toggle works best over `http://localhost`.
+Then open <http://localhost:8080>. Use a web server rather than double-clicking `index.html`: the Overhead and Airport tabs load their airport and city lists from `data/`, which browsers block on `file://` pages. The Focus tab works either way.
 
 ## Features
 
@@ -28,13 +35,27 @@ Then open <http://localhost:8080>. You can also double-click `index.html`, but s
 - **LOAD FILE** plays a local recording (MP3 / WAV / AAC), on a loop and through the full cockpit EQ and oscilloscope. Because it's local, it works offline and CORS never gets in the way.
 - **ATTACH TO FREQ** saves the current URL on the selected preset (stored in `localStorage`). Selecting that preset later tunes it automatically.
 
+**Overhead tab**
+- Searchable list of 560+ cities (every city over 1 million people, from GeoNames), plus **MY LOCATION**.
+- Live aircraft within 10 / 25 / 50 NM on a dark map, with the radar sweep, range rings, trails and data tags drawn on top.
+- List of the nearest aircraft with route, type, altitude, and distance/bearing; anything within 3 NM is tagged **OVERHEAD**.
+- **Overhead callout**: when a plane passes within 3 NM, a cabin chime plays and a voice announces it ("Speedbird 1 0 7, Boeing 777-300ER, 36 thousand feet, London to Singapore"). Each aircraft is announced at most once every 15 minutes.
+
+**Airport tab**
+- Searchable list of 1,143 large airports with scheduled service (OurAirports data), including their published tower/ground/approach/departure frequencies and runways. Type an ICAO code, IATA code, name, or `RGIA`.
+- **Live boards (free, no key)**: inbound and outbound flights built from radar data. A flight is an arrival or departure if its route says so (routes from adsb.lol); otherwise it's classed by how it's moving (descending toward the field, climbing away). Shows route, type, altitude and ETA or phase (FINAL, LANDED, TAXI, TAKEOFF, CLIMB). These boards only show flights already in the air or on the ground; they have no scheduled times or gates.
+- **Scheduled boards (free key)**: real airline schedules (times, delays, gates, terminals, status) from [AeroDataBox](https://aerodatabox.com). Paste your own RapidAPI key in the app; it's stored only in your browser's `localStorage`, never in the code. Each refresh costs about 2 units of the free monthly quota, and results are cached for 15 minutes.
+- **ATC for that airport**: choose a radio position (TWR / GND / APP / DEP). The simulated controller uses the airport's real frequency, facility name ("Heathrow Director", "Kennedy Tower") and runways, and it talks to the real aircraft around the field with phraseology that fits each flight's phase: landing clearances for flights on final, taxi instructions on ground, climbs for departures. The pilot reads back.
+- **Listen to the real frequency on LiveATC**: opens LiveATC's page for that airport. Their live streams can't be embedded in other apps, so it's a link, not a player.
+- Tap any plane on the map or any row for a details card: airline, route, aircraft type, registration, altitude, speed, vertical rate, squawk, and a photo when one exists (adsbdb / airport-data.com).
+
 **Top bar clocks**
 - UTC, your local time, and the selected airport's local time, each with its time-zone abbreviation.
 
 **Radar scope and oscilloscope**
 - A 40 NM approach scope with a 4-second sweep, phosphor-fading blips, history trails, 1-minute velocity vectors and data tags (`DAL412 / FL350 460 KT`).
 - Simulated traffic: arrivals descend and turn toward the field, departures climb, and overflights pass at FL300–410.
-- **Live ADS-B** toggle: every 15 s it pulls real aircraft within 40 NM of the airport from [adsb.lol](https://adsb.lol) (free, no key). If that fails it tries the [OpenSky Network](https://opensky-network.org) API, and if both are unavailable (rate-limited, offline or blocked) it falls back to simulated traffic and says why.
+- **Live ADS-B** toggle: pulls real aircraft within 40 NM of the tuned airport (same sources as below), falling back to simulated traffic and saying why if none respond.
 - A real-time `AnalyserNode` oscilloscope with zero-crossing trigger, auto-gain and an RMS dBFS readout.
 
 ## Keyboard shortcuts
@@ -68,19 +89,37 @@ Only use streams you have the right to listen to, and check each provider's term
 
   Then tune `http://localhost:8010/proxy/stream`. The path after `/proxy` is the path on the original server.
 
+## Live data sources
+
+All free and keyless, tried in this order. A source that fails or rate-limits is skipped for a few minutes.
+
+| Source | Used for | Limits / terms |
+|---|---|---|
+| [airplanes.live](https://airplanes.live) | aircraft positions | 1 request/s, non-commercial |
+| [adsb.fi](https://adsb.fi) | aircraft positions | 1 request/s, personal non-commercial, attribution required |
+| [adsb.lol](https://adsb.lol) | positions, and routes (`/api/0/routeset`) | positions capped at 500 requests/day per IP without a key; data under ODbL |
+| [OpenSky Network](https://opensky-network.org) | aircraft positions | 400 credits/day anonymous, non-commercial |
+| [adsbdb](https://www.adsbdb.com) | aircraft details and photos | — |
+| [AeroDataBox](https://aerodatabox.com) | scheduled boards (optional, your key) | free Basic plan quota |
+
+The app only polls the tab you're looking at (every 10 s) and pauses when the page is hidden. Coverage depends on volunteer receivers, so some regions show fewer aircraft than are really flying.
+
+Static data in `data/` was generated from [OurAirports](https://ourairports.com/data/) (public domain), [airportsdata](https://github.com/mborsetti/airportsdata) (MIT) for time zones, and [GeoNames](https://www.geonames.org) cities (CC BY 4.0). The dark map is © OpenStreetMap contributors © CARTO, drawn with [Leaflet](https://leafletjs.com).
+
 ## How it's built
 
-One file, `index.html`, containing:
+`index.html` (everything: markup, styles, script) plus `data/airports.json` and `data/cities.json`. The only library is Leaflet, loaded from cdnjs for the map tabs. The script contains:
 
 - `AmbienceEngine`: an `AudioContext` graph made of four channel buses into the master, then a compressor, then an analyser. Noise buffers are generated once (white, Paul Kellet pink, integrated brown). Droplets, thunder, squelch, chatter and Morse are scheduled ahead of time on the audio clock by a 100 ms scheduler.
 - The radar and oscilloscope are drawn on `<canvas>` in a single `requestAnimationFrame` loop.
 - The rotary knobs are accessible (`role="slider"`, keyboard support, `aria-valuenow`).
+- The Overhead and Airport tabs put a transparent canvas over a Leaflet map. The canvas draws the scope, sweep and aircraft in screen space using the map's projection, so the map can still be panned and zoomed. Positions are dead-reckoned between polls so blips move smoothly.
 
 ## Notes
 
 - Browsers only allow audio to start after a click or key press, so press **ENGAGE** or `Space` to begin.
-- The radio chatter and RX log are simulated and don't represent real ATC traffic.
-- Live traffic comes from community ADS-B networks (adsb.lol, OpenSky). Coverage depends on volunteer receivers near each airport, and both services can change their limits or terms. Please credit them if you fork this.
+- The radio chatter and RX log are simulated. In the Airport tab they use the real callsigns, runways and frequencies of the flights around the field, but the instructions are generated, not real ATC.
+- The community data services can change their limits or terms at any time. Please keep the attributions if you fork this.
 
 ## License
 

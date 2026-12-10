@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VHF &amp; Rain — Lo-Fi Aviation Ambience Mixer</title>
-<meta name="claude:search" content="A lo-fi aviation ambience mixer for focus sessions: procedurally generated rain on cockpit glass, distant thunder, cabin hum and VHF radio static, with simulated tower chatter and Morse airport idents. It looks like a dark ATC radar console with a sweeping green scope, amber telemetry, rotary knobs and an oscilloscope. Users can paste their own internet radio or scanner stream URL and pick airport frequency presets.">
+<meta name="claude:search" content="A lo-fi aviation ambience mixer and live flight-tracking console. Procedural rain, thunder, cabin hum and VHF radio with spoken simulated ATC; an Overhead tab showing live aircraft above any city on a dark map with radar sweep; and an Airport tab with live traffic, arrivals and departures boards, frequencies and ATC that talks to the real flights. Looks like a dark ATC radar room with amber and green telemetry.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Share+Tech+Mono&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <style>
 /* VOICE: calm night-shift console, terse telemetry, nothing shouts except the sweep.
    IDEA: an ATC radar room console where the mixer is part of the avionics stack.
@@ -57,6 +58,14 @@ button[aria-pressed=true]{color:var(--bg);background:var(--amber);border-color:v
     <button id="muteAll" aria-pressed="false" title="M">MUTE ALL</button>
   </div>
 </header>
+<style>
+.tabs{display:flex;gap:6px;padding:10px max(2vw,14px) 0;max-width:1500px;margin:0 auto;border-bottom:1px solid var(--line)}
+.tabs a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;font:600 13px "JetBrains Mono",monospace;letter-spacing:.08em;color:var(--dim);text-decoration:none;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0}
+.tabs a:hover{color:var(--ink)}
+.tabs a[aria-current=page]{color:var(--amber);background:var(--p1);border-color:var(--line);box-shadow:inset 0 2px 0 var(--amber)}
+.view[hidden]{display:none!important}
+</style>
+<nav class="tabs" aria-label="Views"><a href="#focus" data-v="focus" id="tabFo" aria-current="page">FOCUS</a><a href="#overhead" data-v="overhead" id="tabOv">OVERHEAD</a><a href="#airport" data-v="airport" id="tabAp">AIRPORT</a></nav>
 
 <style>
 .grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;padding:14px max(2vw,14px);max-width:1500px;margin:0 auto}
@@ -79,7 +88,7 @@ button[aria-pressed=true]{color:var(--bg);background:var(--amber);border-color:v
 @media(max-width:600px){.scope{height:auto;aspect-ratio:1/1;min-height:0}}
 @media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.col{display:contents}#pRadar{order:1}#pMix{order:2}#pRadio{order:3}#pOsc{order:4}}
 </style>
-<main class="grid">
+<main class="grid view" id="vFocus">
 <div class="col">
   <section class="panel" id="pRadar" aria-labelledby="hRadar">
     <div class="ph">
@@ -176,8 +185,98 @@ kbd{font:12px "Share Tech Mono",monospace;padding:1px 6px;border-radius:4px;bord
 </main>
 
 <style>
+.mgrid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:14px;padding:14px max(2vw,14px);max-width:1500px;margin:0 auto;align-items:start}
+.mapbox{position:relative;height:min(76vh,780px);min-height:380px;border-radius:10px;overflow:hidden;border:1px solid #142019;background:#06090d}
+.mapbox.nomap{display:grid;place-items:center;color:var(--dim);padding:20px;text-align:center}
+.scopecv{position:absolute;inset:0;width:100%;height:100%;z-index:450;pointer-events:none}
+.leaflet-container{background:#06090d;font-family:"JetBrains Mono",monospace}
+.leaflet-bar a,.leaflet-bar a:hover{background:#111721;color:var(--ink);border-bottom-color:#2A3544}
+.leaflet-control-attribution{background:rgba(6,9,13,.8)!important;color:var(--dim)!important;font-size:11px}
+.leaflet-control-attribution a{color:var(--green)}
+.pick{display:flex;flex-wrap:wrap;gap:8px}
+.pick input,.tg select{flex:1 1 220px;min-height:44px;font:16px "JetBrains Mono",monospace;color:var(--ink);background:#06090d;border:1px solid #2A3544;border-radius:6px;padding:0 12px}
+.tg select{flex:0 0 auto}
+.alist{list-style:none;margin:8px 0 0;padding:0;max-height:min(56vh,600px);overflow:auto}
+.arow{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n,2),auto);gap:12px;align-items:center;width:100%;text-align:left;min-height:52px;padding:6px 10px;margin:2px 0;background:transparent;border:1px solid transparent;border-radius:6px;letter-spacing:0;color:var(--ink)}
+.arow:hover{border-color:#2A3544;background:#0d1219}
+.arow:disabled{cursor:default;opacity:1;color:var(--ink)}.arow:disabled:hover{border-color:transparent;background:transparent}
+.arow[aria-pressed=true]{background:#17140b;border-color:var(--amber);color:var(--ink);box-shadow:none}
+.arow b{font:400 17px "Share Tech Mono",monospace;color:var(--amber)}
+.arow small{display:block;font-size:13px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arow .num{font:15px "Share Tech Mono",monospace;color:var(--green);text-align:right;white-space:nowrap}
+.tag{font:12px "Share Tech Mono",monospace;font-style:normal;padding:1px 6px;border-radius:4px;background:var(--amber);color:#1a1200;vertical-align:2px}
+.empty{padding:14px 10px;color:var(--dim);font-size:14px}
+.seg{display:inline-flex;border:1px solid #2A3544;border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:#0d1219}
+.seg button[aria-pressed=true]{background:var(--amber);color:var(--bg)}
+.brow{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin-top:14px}
+.pos-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:14px;color:var(--dim)}
+.pos{display:inline-flex;gap:8px;align-items:center}
+.pos b{font-weight:600;color:var(--amber)}.pos span{font-family:"Share Tech Mono",monospace;color:var(--green)}
+.pos[aria-pressed=true] b,.pos[aria-pressed=true] span{color:var(--bg)}
+.aptitle{font:400 22px/1.2 "Share Tech Mono",monospace;color:var(--ink);margin-top:12px}
+.ext{display:inline-flex;align-items:center;min-height:44px;color:var(--green);font-size:14px}
+.card{position:absolute;top:10px;right:10px;z-index:900;width:min(330px,calc(100% - 20px));max-height:calc(100% - 20px);overflow:auto;background:rgba(10,14,20,.96);border:1px solid var(--amber-d);border-radius:10px;padding:14px 16px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.card[hidden],.card [hidden]{display:none}
+.card .x{position:absolute;top:6px;right:6px;min-height:40px;padding:0 12px}
+.card .cs{display:block;font:400 28px/1.1 "Share Tech Mono",monospace;color:var(--amber);padding-right:48px}
+.card .route{font:15px "Share Tech Mono",monospace;color:var(--green);margin-top:6px}
+.card img{width:100%;border-radius:6px;margin-top:10px;display:block;background:#06090d;aspect-ratio:16/10;object-fit:cover}
+.card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:12px 0 0;font-size:14px}
+.card dt{color:var(--dim)}.card dd{margin:0;font-family:"Share Tech Mono",monospace;text-align:right;overflow-wrap:anywhere}
+@media(max-width:900px){.mgrid{grid-template-columns:minmax(0,1fr)}.mapbox{height:min(62vh,560px)}}
+@media(max-width:600px){.card{top:auto;bottom:10px;max-height:62%}.mapbox{min-height:420px}}
+</style>
+<section class="view mgrid" id="vOver" hidden aria-labelledby="hOver">
+  <div class="mapbox" id="map-ov" role="region" aria-label="Map of aircraft around the selected city"></div>
+  <div class="panel">
+    <div class="ph"><h2 id="hOver">OVERHEAD</h2><span class="meta" id="ovMeta"></span></div>
+    <form class="pick" id="ovForm">
+      <label class="sr" for="cityIn">City</label>
+      <input id="cityIn" list="dlCity" placeholder="Search 560+ cities" autocomplete="off" spellcheck="false">
+      <button type="button" id="geo">MY LOCATION</button>
+    </form>
+    <div class="tg">
+      <label class="hint" for="ovRange">Radius</label>
+      <select id="ovRange"><option value="10">10 NM</option><option value="25" selected>25 NM</option><option value="50">50 NM</option></select>
+      <label class="sw"><input type="checkbox" id="callout"> Overhead callout</label>
+    </div>
+    <p class="stat" id="ovStat" aria-live="polite">Loading…</p>
+    <ol class="alist" id="ovList" aria-label="Aircraft nearest the city"></ol>
+  </div>
+</section>
+<section class="view mgrid" id="vAir" hidden aria-labelledby="hAir">
+  <div class="mapbox" id="map-ap" role="region" aria-label="Map of traffic around the selected airport"></div>
+  <div class="panel">
+    <div class="ph"><h2 id="hAir">AIRPORT</h2><span class="meta" id="apMeta"></span></div>
+    <form class="pick" id="apForm"><label class="sr" for="apIn">Airport</label><input id="apIn" list="dlAp" placeholder="Search 1,100+ airports: ICAO, IATA or name" autocomplete="off" spellcheck="false"></form>
+    <p class="aptitle" id="apTitle"></p>
+    <div class="pos-row" id="apPos" role="group" aria-label="Radio position the simulated ATC uses"></div>
+    <a class="ext" id="liveatc" href="https://www.liveatc.net" target="_blank" rel="noopener">Listen to the real frequency on LiveATC ↗</a>
+    <p class="stat" id="apStat" aria-live="polite">Loading…</p>
+    <div class="brow">
+      <div class="seg" id="segDir"><button type="button" data-d="arr" aria-pressed="true">ARRIVALS</button><button type="button" data-d="dep" aria-pressed="false">DEPARTURES</button></div>
+      <div class="seg" id="segSrc"><button type="button" data-s="live" aria-pressed="true">LIVE</button><button type="button" data-s="sched" aria-pressed="false">SCHEDULED</button></div>
+    </div>
+    <p class="hint" id="boardNote"></p>
+    <div id="board"></div>
+  </div>
+</section>
+<aside class="card" id="card" hidden aria-label="Aircraft details">
+  <button type="button" class="x" id="cardX" aria-label="Close details">✕</button>
+  <b class="cs" id="cdCs"></b>
+  <p class="hint" id="cdAir"></p>
+  <p class="route" id="cdRoute"></p>
+  <img id="cdImg" alt="Photo of this aircraft" hidden>
+  <small class="hint" id="cdCr" hidden>Photo: airport-data.com via adsbdb</small>
+  <dl id="cdRows"></dl>
+</aside>
+<datalist id="dlAp"></datalist><datalist id="dlCity"></datalist>
+
+<style>
 .foot{display:flex;flex-wrap:wrap;gap:8px 22px;padding:6px max(2vw,14px) 26px;max-width:1500px;margin:0 auto;font-size:13px;color:var(--dim)}
 .foot span{display:inline-flex;gap:6px;align-items:center}
+.foot .attr{display:block;overflow-wrap:anywhere}
 dialog{max-width:min(640px,92vw);background:#0e131b;color:var(--ink);border:1px solid var(--amber-d);border-radius:10px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.7)}
 dialog::backdrop{background:rgba(3,5,8,.75)}
 dialog h2{font:400 26px "Share Tech Mono",monospace;color:var(--amber);margin-bottom:10px}
@@ -192,7 +291,7 @@ dialog pre{background:#06090d;border:1px solid #1d2632;border-radius:6px;padding
   <span><kbd>M</kbd> mute all</span>
   <span><kbd>1</kbd>–<kbd>4</kbd> toggle layers</span>
   <span>Open source · MIT · Web Audio + Canvas, zero dependencies</span>
-  <span>Live traffic: <a href="https://adsb.lol" style="color:var(--green)">adsb.lol</a> · <a href="https://opensky-network.org" style="color:var(--green)">OpenSky Network</a></span>
+  <span class="attr">Live traffic: <a href="https://airplanes.live" style="color:var(--green)">airplanes.live</a> · <a href="https://adsb.fi" style="color:var(--green)">adsb.fi</a> · <a href="https://adsb.lol" style="color:var(--green)">adsb.lol</a> (ODbL) · <a href="https://opensky-network.org" style="color:var(--green)">OpenSky Network</a> · routes: adsb.lol · aircraft: <a href="https://www.adsbdb.com" style="color:var(--green)">adsbdb</a> · airports: <a href="https://ourairports.com" style="color:var(--green)">OurAirports</a> · cities: <a href="https://www.geonames.org" style="color:var(--green)">GeoNames</a> (CC BY 4.0)</span>
 </footer>
 
 <dialog id="dlg" aria-labelledby="dlgT">
@@ -218,6 +317,7 @@ dialog pre{background:#06090d;border:1px solid #1d2632;border-radius:6px;padding
   <form method="dialog" style="margin-top:16px;text-align:right"><button>CLOSE</button></form>
 </dialog>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -254,9 +354,11 @@ const S={
  ap:AIRPORTS.find(a=>a.id===saved.ap)||AIRPORTS[0],
  urls:saved.urls&&typeof saved.urls==='object'?saved.urls:{},
  chatter:saved.chatter!==false,
- bandpass:saved.bandpass!==false
+ bandpass:saved.bandpass!==false,
+ city:typeof saved.city==='string'?saved.city:''
 };
-const save=()=>store.set({levels:S.levels,muted:S.muted,master:S.master,ap:S.ap.id,urls:S.urls,chatter:S.chatter,bandpass:S.bandpass});
+const save=()=>store.set({levels:S.levels,muted:S.muted,master:S.master,ap:S.ap.id,pos:S.ap.unit,urls:S.urls,chatter:S.chatter,bandpass:S.bandpass,city:S.city});
+let view='focus';
 
 /* ================= AmbienceEngine: every sound is synthesised, no files ================= */
 class AmbienceEngine{
@@ -438,6 +540,14 @@ class AmbienceEngine{
    this.busyUntil=t+tail+.3;this.nextRadio=this.busyUntil+(low?rnd(.5,1.4):rnd(3,9))};
   u.onend=done;u.onerror=done;ss.speak(u);return true;
  }
+ // Overhead callout: a two-tone cabin chime, then a plain (unfiltered) voice.
+ callout(text){
+  if(!this.ctx||!this.running||this.S.masterMuted)return;
+  const c=this.ctx,t=c.currentTime+.02;
+  [[988,0],[784,.32]].forEach(([f,dt])=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;g.gain.setValueAtTime(0,t+dt);g.gain.linearRampToValueAtTime(.16,t+dt+.01);g.gain.exponentialRampToValueAtTime(.0001,t+dt+1.2);o.connect(g);g.connect(this.master);o.onended=()=>{o.disconnect();g.disconnect()};o.start(t+dt);o.stop(t+dt+1.3)});
+  const ss=window.speechSynthesis;if(!ss||!window.SpeechSynthesisUtterance)return;
+  const u=new SpeechSynthesisUtterance(text),vs=this.voices();if(vs.length)u.voice=vs[0];u.rate=1;u.volume=clamp(this.S.master/100*1.2,0,1);this.cu=u;setTimeout(()=>ss.speak(u),900);
+ }
  apply(){
   if(!this.ctx)return;const S=this.S,t=this.ctx.currentTime;
   for(const id in this.ch){const v=S.levels[id]/100;this.ch[id].g.gain.setTargetAtTime(S.muted[id]?0:v*v,t,.04)}
@@ -523,7 +633,7 @@ function renderStatus(){
 /* ================= Radio deck ================= */
 function setStat(msg,kind){const s=$('#stat');s.textContent=msg;s.className='stat'+(kind?' '+kind:'')}
 function renderFreqs(){
- $('#freqs').innerHTML=AIRPORTS.map(a=>`<button type="button" class="fq" data-id="${a.id}" aria-pressed="${a===S.ap}"><b>${a.id}</b><span>${a.unit} ${a.freq}</span><small class="${S.urls[a.id]?'has':''}">${S.urls[a.id]?'● stream attached':a.call}</small></button>`).join('');
+ $('#freqs').innerHTML=AIRPORTS.map(a=>`<button type="button" class="fq" data-id="${a.id}" aria-pressed="${a.id===S.ap.id}"><b>${a.id}</b><span>${a.unit} ${a.freq}</span><small class="${S.urls[a.id]?'has':''}">${S.urls[a.id]?'● stream attached':a.call}</small></button>`).join('');
 }
 renderFreqs();
 $('#freqs').addEventListener('click',e=>{
@@ -580,7 +690,11 @@ function atcLine(ap,cs){
  ]);
 }
 function pilotLine(cs){const r=pick(['Wilco','Roger','Looking for the traffic','Good day','Request higher when able']);return [`${r}, ${cs}.`,`${r}, ${sayCs(cs)}.`]}
-E.getLine=low=>{if(low||!lastCs){lastCs=R.ac.length?pick(R.ac).cs:'DAL412';return atcLine(S.ap,lastCs)}return pilotLine(lastCs)};
+E.getLine=low=>{
+ if(low){const L=liveAtc();if(L){lastRb=L.rb;return L.line}lastRb=null;lastCs=R.ac.length?pick(R.ac).cs:'DAL412';return atcLine(S.ap,lastCs)}
+ if(lastRb){const rb=lastRb;lastRb=null;return rb}
+ return pilotLine(lastCs||'DAL412');
+};
 E.onTx=(kind,low,text)=>{
  const lamp=$('#rxLamp');lamp.classList.add('on');setTimeout(()=>lamp.classList.toggle('on',E.streamActive),2600);
  if(kind==='ident'){log('IDENT',`${S.ap.id}  ${[...S.ap.id].map(ch=>MORSE[ch]).join('  ')}  (1020 Hz)`,'id');return}
@@ -632,27 +746,48 @@ function updateTraffic(dt){
   while(R.ac.length<10)R.ac.push(spawn(pick(['arr','dep','ovf'])));
  }
 }
-// Live traffic: adsb.lol first (free, no key, ADSBx v2 format), OpenSky as backup, simulation as last resort.
-const SOURCES=[
- {name:'ADSB.LOL',url:ap=>`https://api.adsb.lol/v2/lat/${ap.lat}/lon/${ap.lon}/dist/${R.range}`,
-  parse:j=>(j.ac||[]).filter(a=>a.lat!=null&&a.lon!=null&&a.alt_baro!=='ground').map(a=>({id:a.hex,cs:String(a.flight||'').trim()||String(a.hex||'').toUpperCase(),lat:a.lat,lon:a.lon,alt:+a.alt_baro||+a.alt_geom||0,kt:+a.gs||0,hdg:+(a.track??a.true_heading??0),vs:+(a.baro_rate??a.geom_rate??0)}))},
- {name:'OPENSKY',url:ap=>{const dLat=R.range/60,dLon=dLat/Math.cos(ap.lat*D);return `https://opensky-network.org/api/states/all?lamin=${(ap.lat-dLat).toFixed(3)}&lomin=${(ap.lon-dLon).toFixed(3)}&lamax=${(ap.lat+dLat).toFixed(3)}&lomax=${(ap.lon+dLon).toFixed(3)}`},
-  parse:j=>(j.states||[]).filter(s=>s[5]!=null&&s[6]!=null&&!s[8]).map(s=>({id:s[0],cs:String(s[1]||'').trim()||String(s[0]).toUpperCase(),lat:s[6],lon:s[5],alt:(s[7]??s[13]??0)*3.28084,kt:(s[9]||0)*1.94384,hdg:s[10]||0,vs:(s[11]||0)*196.85}))}
+// Live traffic for every tab. Several free community ADS-B networks, tried in order; a source that fails or
+// rate-limits us sits out for a few minutes. adsb.lol caps unkeyed use at 500 requests/day, so it isn't first.
+const LIVE_SRC=[
+ {name:'AIRPLANES.LIVE',url:(la,lo,r)=>`https://api.airplanes.live/v2/point/${la}/${lo}/${r}`},
+ {name:'ADSB.FI',url:(la,lo,r)=>`https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${r}`},
+ {name:'ADSB.LOL',url:(la,lo,r)=>`https://api.adsb.lol/v2/point/${la}/${lo}/${r}`},
+ {name:'OPENSKY',os:true,url:(la,lo,r)=>{const d=r/60,e=d/Math.cos(la*D);return `https://opensky-network.org/api/states/all?lamin=${(la-d).toFixed(3)}&lomin=${(lo-e).toFixed(3)}&lamax=${(+la+d).toFixed(3)}&lomax=${(+lo+e).toFixed(3)}`}}
 ];
-async function getJSON(url){const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);try{const r=await fetch(url,{signal:ctl.signal});if(r.status===429)throw new Error('rate-limited');if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(to)}}
+const cool={};
+async function getJSON(url,opt){
+ const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),9000);
+ try{
+  const r=await fetch(url,Object.assign({signal:ctl.signal},opt));
+  if(r.status===204)return {};
+  if(!r.ok){const e=new Error(r.status===429?'rate-limited':'HTTP '+r.status);e.status=r.status;e.retry=+r.headers.get('Retry-After')||0;throw e}
+  return await r.json();
+ }finally{clearTimeout(to)}
+}
+const why=e=>e.name==='AbortError'?'timeout':e instanceof TypeError?'blocked':e.message;
+const normV2=a=>{const gnd=a.alt_baro==='ground';return {hex:String(a.hex||'').toLowerCase(),cs:String(a.flight||'').trim().toUpperCase(),reg:String(a.r||''),type:String(a.t||''),desc:String(a.desc||''),lat:+a.lat,lon:+a.lon,alt:gnd?0:(+a.alt_baro||+a.alt_geom||0),gnd,kt:+a.gs||0,hdg:+(a.track??a.true_heading??a.mag_heading??0),vs:+(a.baro_rate??a.geom_rate??0),sqk:String(a.squawk||''),t:Date.now()-(+(a.seen_pos??a.seen)||0)*1000}};
+const normOS=s=>({hex:String(s[0]||'').toLowerCase(),cs:String(s[1]||'').trim().toUpperCase(),reg:'',type:'',desc:'',lat:+s[6],lon:+s[5],alt:(s[7]??s[13]??0)*3.28084,gnd:!!s[8],kt:(s[9]||0)*1.94384,hdg:s[10]||0,vs:(s[11]||0)*196.85,sqk:String(s[14]||''),t:Date.now()});
+async function fetchTraffic(la,lo,r){
+ const errs=[];
+ for(const s of LIVE_SRC){
+  if((cool[s.name]||0)>Date.now()){errs.push(s.name+' resting');continue}
+  try{
+   const j=await getJSON(s.url((+la).toFixed(4),(+lo).toFixed(4),r));
+   const raw=s.os?(j.states||[]):(j.ac||j.aircraft||[]);
+   return {src:s.name,list:raw.map(s.os?normOS:normV2).filter(a=>a.hex&&isFinite(a.lat)&&isFinite(a.lon))};
+  }catch(e){cool[s.name]=Date.now()+(e.retry||(e.status===429?600:e.name==='AbortError'?60:300))*1000;errs.push(`${s.name} ${why(e)}`)}
+ }
+ throw new Error(errs.join(', '));
+}
 function setTraffic(pre,bold,post){const el=$('#trafficSrc'),b=document.createElement('b');b.textContent=bold;el.textContent=pre;el.append(b,post||'')}
 async function fetchSky(){
- const ap=S.ap,errs=[];
- for(const src of SOURCES){
-  try{
-   const j=await getJSON(src.url(ap));if(S.ap!==ap||!$('#opensky').checked)return;
-   const old=new Map(R.ac.filter(a=>a.id).map(a=>[a.id,a]));
-   R.ac=src.parse(j).map(p=>{const a=old.get(p.id)||{id:p.id,trail:[],paint:null,paintT:-1e9};return Object.assign(a,{kind:'live',cs:p.cs,x:(p.lon-ap.lon)*60*Math.cos(ap.lat*D),y:(p.lat-ap.lat)*60,alt:p.alt,kt:p.kt,hdg:p.hdg,vs:p.vs})});
-   R.src='live';setTraffic(`LIVE ADS-B · ${src.name} · `,`${R.ac.length} TGT`,` · ${utc()}Z`);return;
-  }catch(e){errs.push(`${src.name} ${e.name==='AbortError'?'timeout':e instanceof TypeError?'blocked':e.message}`)}
- }
- if(R.src!=='sim'||!R.ac.length)seedTraffic();
- setTraffic(`LIVE UNAVAILABLE (${errs.join(', ')}) · SIM TRAFFIC · `,`${R.ac.length} TGT`);
+ if(view!=='focus')return;const ap=S.ap;
+ try{
+  const res=await fetchTraffic(ap.lat,ap.lon,R.range);if(S.ap!==ap||!$('#opensky').checked)return;
+  const old=new Map(R.ac.filter(a=>a.id).map(a=>[a.id,a]));
+  R.ac=res.list.filter(p=>!p.gnd).map(p=>{const a=old.get(p.hex)||{id:p.hex,trail:[],paint:null,paintT:-1e9};return Object.assign(a,{kind:'live',cs:p.cs||p.reg||p.hex.toUpperCase(),x:(p.lon-ap.lon)*60*Math.cos(ap.lat*D),y:(p.lat-ap.lat)*60,alt:p.alt,kt:p.kt,hdg:p.hdg,vs:p.vs})});
+  R.src='live';setTraffic(`LIVE ADS-B · ${res.src} · `,`${R.ac.length} TGT`,` · ${utc()}Z`);
+ }catch(e){if(R.src!=='sim'||!R.ac.length)seedTraffic();setTraffic(`LIVE UNAVAILABLE (${e.message}) · SIM TRAFFIC · `,`${R.ac.length} TGT`)}
 }
 $('#opensky').addEventListener('change',e=>{clearInterval(R.timer);if(e.target.checked){$('#trafficSrc').textContent='CONTACTING ADS-B NETWORK…';fetchSky();R.timer=setInterval(fetchSky,15000)}else seedTraffic()});
 
@@ -720,11 +855,394 @@ function drawMeters(){
 }
 
 let last=performance.now();
-function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;updateTraffic(dt);drawRadar(now);drawOsc();drawMeters();requestAnimationFrame(frame)}
+function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;updateTraffic(dt);if(view==='focus'){drawRadar(now);drawOsc();drawMeters()}else{const v=view==='overhead'?MV.ov:MV.ap;if(v)drawMap(v,now)}requestAnimationFrame(frame)}
+
+/* ================= Overhead + Airport tabs ================= */
+const setHash=h=>{try{history.replaceState(null,'',h)}catch(e){location.hash=h}};
+const distNm=(a,b,c,d)=>{const x=Math.sin((c-a)*D/2)**2+Math.cos(a*D)*Math.cos(c*D)*Math.sin((d-b)*D/2)**2;return 6880.13*Math.asin(Math.min(1,Math.sqrt(x)))};
+const brgTo=(a,b,c,d)=>{const y=Math.sin((d-b)*D)*Math.cos(c*D),x=Math.cos(a*D)*Math.sin(c*D)-Math.sin(a*D)*Math.cos(c*D)*Math.cos((d-b)*D);return (Math.atan2(y,x)/D+360)%360};
+const compass=b=>['N','NE','E','SE','S','SW','W','NW'][Math.round(b/45)%8];
+// Dead-reckon a target forward from its last report (capped at a minute) so blips glide between polls.
+const dr=(a,t)=>{const h=Math.min(60,Math.max(0,(t-a.t)/1000))*a.kt/3600;return [a.lat+Math.cos(a.hdg*D)*h/60,a.lon+Math.sin(a.hdg*D)*h/60/Math.cos(a.lat*D)]};
+const csOf=a=>a.cs||a.reg||a.hex.toUpperCase();
+const title=s=>String(s).toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
+const typeName=a=>a.desc?a.desc.split(' ').map(w=>/\d/.test(w)?w:title(w)).join(' ').replace(/([A-Za-z])-(\d)/g,'$1$2'):a.type;
+const sayType=s=>s.replace(/\d+/g,n=>dig(n));
+const altWords=ft=>ft<1000?`${Math.max(100,Math.round(ft/100)*100)} feet`:`${Math.round(ft/1000)} thousand feet`;
+
+// Routes: ADS-B doesn't carry origin/destination, so callsigns are resolved in batches via adsb.lol's routeset.
+const ROUTES=new Map();let routeRest=0;
+async function resolveRoutes(list){
+ if(Date.now()<routeRest)return false;
+ const need=[...new Map(list.filter(a=>/^[A-Z]{3}\d/.test(a.cs)&&!ROUTES.has(a.cs)).map(a=>[a.cs,a])).values()].slice(0,80);
+ if(!need.length)return false;
+ need.forEach(a=>ROUTES.set(a.cs,undefined));
+ try{
+  const arr=await getJSON('https://api.adsb.lol/api/0/routeset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({planes:need.map(a=>({callsign:a.cs,lat:+a.lat.toFixed(3),lng:+a.lon.toFixed(3)}))})});
+  for(const x of Array.isArray(arr)?arr:[]){const p=x&&x._airports;if(x&&x.callsign&&Array.isArray(p)&&p.length>1)ROUTES.set(String(x.callsign).toUpperCase(),{from:p[0],to:p[p.length-1],ok:+x.plausible===1})}
+  need.forEach(a=>{if(ROUTES.get(a.cs)===undefined)ROUTES.set(a.cs,null)});
+  return true;
+ }catch(e){need.forEach(a=>ROUTES.delete(a.cs));routeRest=Date.now()+300000;return false}
+}
+const rt=a=>ROUTES.get(a.cs)||null;
+const apCode=p=>p&&(p.iata||p.icao)||'';
+const apCity=p=>p&&(p.location||p.name||p.iata||p.icao)||'';
+
+// Aircraft details + photo from adsbdb (cached per aircraft+callsign).
+const INFO=new Map(),INFOR=new Map();
+function acInfo(a){
+ const k=a.hex+'|'+a.cs;
+ if(!INFO.has(k))INFO.set(k,getJSON(`https://api.adsbdb.com/v0/aircraft/${encodeURIComponent(a.hex)}${a.cs?'?callsign='+encodeURIComponent(a.cs):''}`).then(j=>j&&j.response&&typeof j.response==='object'?j.response:{}).catch(()=>({})).then(r=>{INFOR.set(k,r);return r}));
+ return INFO.get(k);
+}
+
+// Airport + city lists (OurAirports and GeoNames, trimmed into data/*.json).
+let AP=null,CITY=null,dataP=null;
+const ALIAS={VOHS:'RGIA'};
+const apLabel=x=>`${x.i}${x.a?' · '+x.a:''} · ${x.n}${ALIAS[x.i]?' ('+ALIAS[x.i]+')':''}${x.c?', '+x.c:''}`;
+const cityLabel=x=>x.cn?`${x.n}, ${x.cn}`:x.n;
+function loadData(){
+ return dataP||(dataP=Promise.all([getJSON('data/airports.json'),getJSON('data/cities.json')]).then(([a,c])=>{
+  AP=a;CITY=c;
+  const fa=document.createDocumentFragment(),fc=document.createDocumentFragment();
+  for(const x of AP){const o=document.createElement('option');o.value=apLabel(x);fa.append(o)}
+  for(const x of CITY){const o=document.createElement('option');o.value=cityLabel(x);fc.append(o)}
+  $('#dlAp').append(fa);$('#dlCity').append(fc);
+ }).catch(e=>{dataP=null;throw e}));
+}
+function findAirport(q){
+ q=q.trim();if(!q||!AP)return null;const u=q.toUpperCase();
+ return AP.find(x=>apLabel(x)===q)||AP.find(x=>x.i===u||x.a===u||ALIAS[x.i]===u)||AP.find(x=>x.i===u.slice(0,4))||null;
+}
+function findCity(q){
+ q=q.trim().toLowerCase();if(!q||!CITY)return null;
+ return CITY.find(x=>cityLabel(x).toLowerCase()===q)||CITY.find(x=>x.n.toLowerCase()===q)||CITY.find(x=>x.n.toLowerCase().startsWith(q))||null;
+}
+
+// Map views: Leaflet draws the dark map, a canvas on top draws the scope, sweep and aircraft.
+const MV={},OV={city:null},B={dir:'arr',src:'live'};
+const PLANE=new Path2D('M0,-8 L1.6,-2.5 L8,1.5 L8,3 L1.6,1.2 L1.2,5.5 L3.2,7.2 L3.2,8.2 L0,7.2 L-3.2,8.2 L-3.2,7.2 L-1.2,5.5 L-1.6,1.2 L-8,3 L-8,1.5 L-1.6,-2.5 Z');
+function initMap(id){
+ if(MV[id])return MV[id];
+ const box=$('#map-'+id),v={id,box,center:null,range:25,list:[],sel:'',src:'',err:'',prev:0,apd:null,at:0};
+ MV[id]=v;
+ // shortcut: no fallback scope without Leaflet; the live data needs a connection anyway
+ if(!window.L){box.classList.add('nomap');box.textContent='The map library could not load. Check your connection and reload.';return v}
+ v.map=L.map(box,{worldCopyJump:true,zoomSnap:.5});
+ L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>'}).addTo(v.map);
+ v.cv=document.createElement('canvas');v.cv.className='scopecv';box.appendChild(v.cv);v.g=v.cv.getContext('2d');
+ v.map.on('click',e=>{const p=e.containerPoint;let best=null,bd=22;for(const a of v.list){if(!a.px)continue;const d=Math.hypot(a.px[0]-p.x,a.px[1]-p.y);if(d<bd){bd=d;best=a}}if(best)select(v,best.hex);else closeCard()});
+ return v;
+}
+function setCenter(v,la,lo,range){
+ v.center=[la,lo];v.range=range;v.list=[];v.src='';v.err='';closeCard();
+ if(v.map){v.map.invalidateSize();v.map.fitBounds(L.latLng(la,lo).toBounds(range*1852*2),{animate:false})}
+}
+function mergeList(v,list){
+ const old=new Map(v.list.map(a=>[a.hex,a])),c=v.center;
+ v.list=list.map(a=>{const o=old.get(a.hex);a.ping=o?o.ping:0;a.trail=o?o.trail.concat([[o.lat,o.lon]]).slice(-8):[];a.dist=distNm(c[0],c[1],a.lat,a.lon);return a}).filter(a=>a.dist<=v.range*1.1);
+}
+function drawMap(v,now){
+ if(!v.map||!v.center)return;
+ const {w,h,d}=fit(v.cv),g=v.g;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
+ const m=v.map,c=m.latLngToContainerPoint(v.center),n=m.latLngToContainerPoint([v.center[0]+v.range/60,v.center[1]]),Rr=Math.abs(c.y-n.y);
+ g.lineWidth=1;g.font='12px "Share Tech Mono", monospace';
+ for(let i=1;i<=4;i++){g.strokeStyle=`rgba(0,255,102,${i===4?.45:.18})`;g.beginPath();g.arc(c.x,c.y,Rr*i/4,0,Math.PI*2);g.stroke();g.fillStyle='rgba(0,255,102,.6)';g.fillText(String(Math.round(v.range*i/4)),c.x+4,c.y-Rr*i/4+13)}
+ for(let a=0;a<360;a+=30){const s=Math.sin(a*D),k=Math.cos(a*D);g.strokeStyle='rgba(0,255,102,.45)';g.beginPath();g.moveTo(c.x+s*Rr,c.y-k*Rr);g.lineTo(c.x+s*(Rr-10),c.y-k*(Rr-10));g.stroke()}
+ const ang=(now/1000/R.period*360)%360;
+ for(let i=0;i<30;i++){const a0=(ang-i*1.5-1.5-90)*D,a1=(ang-i*1.5-90)*D;g.fillStyle=`rgba(0,255,102,${.11*(1-i/30)})`;g.beginPath();g.moveTo(c.x,c.y);g.arc(c.x,c.y,Rr,a0,a1);g.closePath();g.fill()}
+ g.strokeStyle='rgba(120,255,170,.75)';g.lineWidth=1.5;g.beginPath();g.moveTo(c.x,c.y);g.lineTo(c.x+Math.sin(ang*D)*Rr,c.y-Math.cos(ang*D)*Rr);g.stroke();g.lineWidth=1;
+ const t=Date.now(),labels=m.getZoom()>=9||v.list.length<=40;
+ for(const a of v.list){
+  const pos=dr(a,t),p=m.latLngToContainerPoint(pos);a.px=[p.x,p.y];
+  if(p.x<-30||p.y<-30||p.x>w+30||p.y>h+30)continue;
+  if(crossed(v.prev,ang,brgTo(v.center[0],v.center[1],pos[0],pos[1])))a.ping=now;
+  const glow=Math.max(0,1-(now-(a.ping||-1e9))/1600),sel=a.hex===v.sel,hot=v.id==='ov'&&!a.gnd&&a.dist<3,col=sel||hot?'#FFB000':a.gnd?'#76828f':'#00FF66';
+  if(a.trail.length){g.strokeStyle='rgba(0,255,102,.35)';g.beginPath();a.trail.forEach((q,i)=>{const pp=m.latLngToContainerPoint(q);i?g.lineTo(pp.x,pp.y):g.moveTo(pp.x,pp.y)});g.lineTo(p.x,p.y);g.stroke()}
+  g.save();g.translate(p.x,p.y);g.rotate(a.hdg*D);if(a.gnd)g.scale(.7,.7);g.fillStyle=col;g.shadowColor=col;g.shadowBlur=3+glow*12;g.fill(PLANE);g.restore();
+  if(sel){g.strokeStyle='#FFB000';g.lineWidth=1.5;g.beginPath();g.arc(p.x,p.y,13,0,Math.PI*2);g.stroke();g.lineWidth=1}
+  if(labels||sel||hot){g.fillStyle=col==='#00FF66'?'rgba(255,176,0,.9)':col;g.font='13px "Share Tech Mono", monospace';g.fillText(csOf(a),p.x+11,p.y-4);g.font='12px "Share Tech Mono", monospace';g.fillStyle='rgba(199,209,219,.85)';g.fillText(a.gnd?'GND':`${altTxt(a.alt)} ${Math.round(a.kt)}KT`,p.x+11,p.y+10)}
+ }
+ v.prev=ang;
+ g.strokeStyle='#FFB000';g.lineWidth=2;g.beginPath();g.moveTo(c.x-7,c.y);g.lineTo(c.x+7,c.y);g.moveTo(c.x,c.y-7);g.lineTo(c.x,c.y+7);g.stroke();g.lineWidth=1;
+}
+
+// Details card (tap a plane on the map or a row in a list).
+const card=$('#card');
+function select(v,hex){v.sel=hex;const a=v.list.find(x=>x.hex===hex);if(!a)return;if(v.map&&!v.map.getBounds().contains(dr(a,Date.now())))v.map.panTo(dr(a,Date.now()));openCard(v);renderPanel()}
+function openCard(v){
+ const a=v.list.find(x=>x.hex===v.sel);if(!a){closeCard();return}
+ if(card.parentNode!==v.box)v.box.appendChild(card);card.hidden=false;fillCard(a,v);
+ const k=a.hex;acInfo(a).then(()=>{if(v.sel===k&&!card.hidden){const b=v.list.find(x=>x.hex===k);if(b)fillCard(b,v)}});
+}
+function closeCard(){if(card)card.hidden=true;for(const k in MV)MV[k].sel=''}
+$('#cardX').addEventListener('click',()=>{closeCard();renderPanel()});
+$('#cdImg').addEventListener('error',()=>{$('#cdImg').hidden=true;$('#cdCr').hidden=true});
+function fillCard(a,v){
+ const info=INFOR.get(a.hex+'|'+a.cs)||{},ac=info.aircraft||{},fr=info.flightroute||{},r=rt(a);
+ const fa=p=>p&&{iata:p.iata_code,icao:p.icao_code,location:p.municipality,name:p.name};
+ const from=r?r.from:fa(fr.origin),to=r?r.to:fa(fr.destination);
+ $('#cdCs').textContent=csOf(a);
+ $('#cdAir').textContent=(fr.airline&&fr.airline.name)||(ac.registered_owner)||'';
+ $('#cdRoute').textContent=from&&to?`${apCode(from)} ${apCity(from)} → ${apCode(to)} ${apCity(to)}${r&&!r.ok?' (unconfirmed)':''}`:'Route unknown';
+ const u=String(ac.url_photo_thumbnail||ac.url_photo||''),img=$('#cdImg');
+ if(/^https:\/\//.test(u)){if(img.dataset.u!==u){img.dataset.u=u;img.src=u}img.hidden=false;$('#cdCr').hidden=false}else{img.hidden=true;$('#cdCr').hidden=true}
+ const rows=[['Aircraft',[ac.manufacturer,ac.type].filter(Boolean).join(' ')||typeName(a)||'—'],['Registration',a.reg||ac.registration||'—'],
+  ['Altitude',a.gnd?'On ground':`${Math.round(a.alt).toLocaleString()} ft · ${altTxt(a.alt)}`],['Ground speed',`${Math.round(a.kt)} kt`],
+  ['Vertical',a.gnd?'—':`${a.vs>0?'+':''}${Math.round(a.vs)} ft/min`],['Track',`${String(Math.round(a.hdg)).padStart(3,'0')}°`],
+  ['Squawk',a.sqk||'—'],['From centre',`${a.dist.toFixed(1)} NM ${compass(brgTo(v.center[0],v.center[1],a.lat,a.lon))}`],['Mode S',a.hex.toUpperCase()]];
+ const dl=$('#cdRows');dl.textContent='';
+ for(const [k,val] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=val;dl.append(dt,dd)}
+}
+
+// List rows (shared by the overhead list and both boards).
+function rowEl(v,a,main,sub,nums,tag){
+ const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.className='arow';b.dataset.hex=a?a.hex:'';
+ if(a)b.setAttribute('aria-pressed',a.hex===v.sel);else b.disabled=true;
+ b.style.setProperty('--n',nums.length);
+ const l=document.createElement('span'),x=document.createElement('b');x.textContent=main;l.append(x);
+ if(tag){const t=document.createElement('i');t.className='tag';t.textContent=tag;l.append(' ',t)}
+ const s=document.createElement('small');s.textContent=sub;l.append(s);b.append(l);
+ for(const n of nums){const e=document.createElement('span');e.className='num';e.textContent=n;b.append(e)}
+ li.append(b);return li;
+}
+function emptyEl(txt){const li=document.createElement('li');li.className='empty';li.textContent=txt;return li}
+function statusLine(el,v){
+ if(v.err&&!v.list.length){el.textContent=`LIVE UNAVAILABLE (${v.err})`;el.className='stat err'}
+ else if(v.src){el.textContent=`LIVE · ${v.src} · ${v.list.length} aircraft within ${v.range} NM · ${utc()}Z`;el.className='stat'}
+ else{el.textContent='CONTACTING ADS-B NETWORK…';el.className='stat warn'}
+}
+function renderPanel(fromPoll){
+ if(view==='overhead')renderOver();else if(view==='airport')renderAirport(fromPoll);
+ const v=view==='overhead'?MV.ov:MV.ap;
+ if(v&&v.sel&&!card.hidden){const a=v.list.find(x=>x.hex===v.sel);a?fillCard(a,v):closeCard()}
+}
+function updMeta(){
+ if(view==='overhead'&&OV.city){const c=OV.city;$('#ovMeta').textContent=`${cityLabel(c)} · ${hms(c.z)} ${tzAbbr(c.z)}`}
+ if(view==='airport'&&MV.ap&&MV.ap.apd){const a=MV.ap.apd;$('#apMeta').textContent=`${a.i}${a.a?' / '+a.a:''} · ${hms(a.z)} ${tzAbbr(a.z)}`}
+}
+
+/* --- Overhead --- */
+function renderOver(){
+ const v=MV.ov;if(!v||!OV.city)return;updMeta();statusLine($('#ovStat'),v);
+ const ol=$('#ovList');ol.textContent='';
+ const list=v.list.filter(a=>!a.gnd).sort((a,b)=>a.dist-b.dist).slice(0,40);
+ if(!list.length)ol.append(emptyEl(v.src?'Nothing airborne in range right now.':'Waiting for live data…'));
+ for(const a of list){const r=rt(a);ol.append(rowEl(v,a,csOf(a),[r?`${apCode(r.from)} → ${apCode(r.to)}`:'',typeName(a)].filter(Boolean).join(' · ')||'—',[altTxt(a.alt),`${a.dist.toFixed(1)} NM ${compass(brgTo(v.center[0],v.center[1],a.lat,a.lon))}`],a.dist<3?'OVERHEAD':''))}
+}
+function centerOver(){const v=initMap('ov');setCenter(v,OV.city.la,OV.city.lo,+$('#ovRange').value);renderOver();poll(true)}
+function openCity(slug){
+ const c=CITY.find(x=>x.s===slug)||CITY.find(x=>x.s==='london-gb')||CITY[0];
+ OV.city=c;S.city=c.s;save();$('#cityIn').value=cityLabel(c);
+ const h='#city-'+c.s;if(location.hash!==h)setHash(h);$('#tabOv').setAttribute('href',h);centerOver();
+}
+$('#ovForm').addEventListener('submit',e=>{e.preventDefault();const c=findCity($('#cityIn').value);c?openCity(c.s):($('#ovStat').textContent='Pick a city from the list.',$('#ovStat').className='stat err')});
+$('#cityIn').addEventListener('change',()=>{const c=findCity($('#cityIn').value);if(c&&(!OV.city||c.s!==OV.city.s))openCity(c.s)});
+$('#ovRange').addEventListener('change',()=>{if(OV.city)centerOver()});
+$('#geo').addEventListener('click',()=>{
+ if(!navigator.geolocation){$('#ovStat').textContent='This browser has no location access.';return}
+ $('#ovStat').textContent='Asking for your location…';
+ navigator.geolocation.getCurrentPosition(p=>{OV.city={s:'',n:'Your location',cn:'',la:+p.coords.latitude.toFixed(3),lo:+p.coords.longitude.toFixed(3),z:myTz};$('#cityIn').value='';setHash('#overhead');centerOver()},
+  err=>{$('#ovStat').textContent=`Couldn't get your location (${err.message||'denied'}). Pick a city instead.`;$('#ovStat').className='stat err'},{timeout:10000,maximumAge:600000});
+});
+$('#ovList').addEventListener('click',e=>{const b=e.target.closest('.arow');if(b&&b.dataset.hex)select(MV.ov,b.dataset.hex)});
+$('#callout').addEventListener('change',e=>{if(e.target.checked&&!E.running)power(true)});
+const CALLED=new Map();
+function checkOverhead(v){
+ if(!$('#callout').checked||view!=='overhead')return;
+ for(const a of v.list){
+  if(a.gnd||a.dist>3||Date.now()-(CALLED.get(a.hex)||0)<15*60000)continue;
+  CALLED.set(a.hex,Date.now());
+  const r=rt(a),ty=typeName(a),parts=[a.cs?sayCs(a.cs):a.reg?a.reg.split('').join(' '):'Unidentified aircraft'];
+  if(ty)parts.push(sayType(ty));parts.push(altWords(a.alt));if(r)parts.push(`${apCity(r.from)} to ${apCity(r.to)}`);
+  E.callout(parts.join(', ')+'.');log('OVHD',`${csOf(a)} overhead · ${altTxt(a.alt)}${r?` · ${apCode(r.from)}→${apCode(r.to)}`:''}`);
+  break;
+ }
+}
+
+/* --- Airport --- */
+function classify(x,a){
+ const r=rt(x),dn=distNm(x.lat,x.lon,a.la,a.lo),agl=x.alt-(a.e||0),ground=x.gnd||(agl<150&&x.kt<60);
+ let k='';
+ const is=p=>p&&(p.icao===a.i||(a.a&&p.iata===a.a));
+ if(r&&r.ok&&(r.to.icao||r.to.iata)){if(is(r.to))k='arr';else if(is(r.from))k='dep';else if(!(ground&&dn<4))return {k:'ovf',dn,agl,ph:'CRUISE'}}
+ if(!k){
+  if(ground&&dn<4)return {k:'gnd',dn,agl,ph:'GROUND'};
+  if(agl>14000||dn>45)return {k:'ovf',dn,agl,ph:'CRUISE'};
+  const off=Math.abs(((x.hdg-brgTo(x.lat,x.lon,a.la,a.lo)+540)%360)-180);
+  k=x.vs<-300&&off<75?'arr':x.vs>300&&off>105?'dep':agl<6000?(off<90?'arr':'dep'):'';
+  if(!k)return {k:'ovf',dn,agl,ph:'CRUISE'};
+ }
+ const ph=k==='arr'?(ground?'LANDED':dn<10&&agl<3500?'FINAL':dn<30?'APPROACH':'INBOUND'):(ground?'TAXI':agl<3000&&dn<8?'TAKEOFF':'CLIMB');
+ return {k,dn,agl,ph,eta:k==='arr'&&!ground&&x.kt>60?Math.round(dn/x.kt*60):null};
+}
+function renderPos(a){
+ const box=$('#apPos');box.textContent='';
+ const ks=['TWR','GND','APP','DEP'].filter(k=>a.f&&a.f[k]);
+ if(!ks.length){box.textContent='No published frequencies for this airport in the open data.';return}
+ for(const k of ks){const b=document.createElement('button');b.type='button';b.className='pos';b.dataset.k=k;b.setAttribute('aria-pressed',S.ap.id===a.i&&S.ap.unit===k);const s=document.createElement('b'),f=document.createElement('span');s.textContent=k;f.textContent=a.f[k][0];b.append(s,f);box.append(b)}
+}
+function renderAirport(fromPoll){
+ const v=MV.ap,a=v&&v.apd;if(!a)return;updMeta();statusLine($('#apStat'),v);
+ $('#segDir').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===B.dir));
+ $('#segSrc').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===B.src));
+ if(B.src==='live')renderLiveBoard(v,a);else if(!fromPoll)renderSched(a,false);
+}
+function renderLiveBoard(v,a){
+ const all=v.list.map(x=>Object.assign({x},classify(x,a))),rows=all.filter(o=>o.k===B.dir),gnd=all.filter(o=>o.k==='gnd').length;
+ $('#boardNote').textContent=`From live radar within ${v.range} NM · ${all.filter(o=>o.k==='arr').length} inbound · ${all.filter(o=>o.k==='dep').length} outbound · ${gnd} other on ground. Routes from adsb.lol; flights without one are classed by how they're moving.`;
+ if(B.dir==='arr')rows.sort((p,q)=>(p.ph==='LANDED'?-1:p.eta??999)-(q.ph==='LANDED'?-1:q.eta??999));else rows.sort((p,q)=>p.dn-q.dn);
+ const ol=document.createElement('ol');ol.className='alist';
+ if(!rows.length)ol.append(emptyEl(v.src?`No ${B.dir==='arr'?'arrivals':'departures'} in the air near ${a.i} right now.`:'Waiting for live data…'));
+ for(const o of rows.slice(0,40)){const r=rt(o.x),other=r?(B.dir==='arr'?r.from:r.to):null;
+  ol.append(rowEl(v,o.x,csOf(o.x),[other?`${B.dir==='arr'?'from':'to'} ${apCode(other)} ${apCity(other)}`:'route unknown',typeName(o.x)].filter(Boolean).join(' · '),[o.x.gnd?'GND':altTxt(o.x.alt),o.eta!=null&&o.ph!=='FINAL'?`${o.eta} MIN`:o.ph]))}
+ const box=$('#board');box.textContent='';box.append(ol);
+}
+const FKEY='vhfrain.adbkey';
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+const hhmm=s=>(String(s||'').match(/\d{2}:\d{2}/)||[''])[0];
+// AeroDataBox FIDS. With withLeg=true each flight has departure+arrival legs; older shapes only have "movement".
+function fidsRows(list,dir){
+ return (Array.isArray(list)?list:[]).map(f=>{
+  const here=(dir==='dep'?f.departure:f.arrival)||f.movement||{},other=(dir==='dep'?f.arrival:f.departure)||f.movement||{},oa=other.airport||{};
+  const t=x=>x&&(x.local||x.utc)||'';
+  return {no:String(f.number||''),air:String(f.airline&&f.airline.name||''),place:String(oa.municipalityName||oa.name||''),code:String(oa.iata||oa.icao||''),sch:hhmm(t(here.scheduledTime)||here.scheduledTimeLocal),rev:hhmm(t(here.revisedTime)||t(here.predictedTime)),gate:String(here.gate||''),term:String(here.terminal||''),st:String(f.status||'')};
+ }).sort((p,q)=>p.sch<q.sch?-1:p.sch>q.sch?1:0);
+}
+async function loadFids(icao,force){
+ const ck='vhfrain.fids.'+icao;let c=null;try{c=JSON.parse(lsGet(ck)||'null')}catch(e){}
+ if(!force&&c&&Date.now()-c.t<15*60000)return c;
+ const j=await getJSON(`https://aerodatabox.p.rapidapi.com/flights/airports/icao/${icao}?offsetMinutes=-60&durationMinutes=720&withLeg=true&direction=Both&withCancelled=true&withCodeshared=false&withCargo=false&withPrivate=false&withLocation=false`,{headers:{'X-RapidAPI-Key':lsGet(FKEY)||'','X-RapidAPI-Host':'aerodatabox.p.rapidapi.com'}});
+ const o={t:Date.now(),arr:fidsRows(j.arrivals,'arr'),dep:fidsRows(j.departures,'dep')};lsSet(ck,JSON.stringify(o));return o;
+}
+async function renderSched(a,force){
+ const box=$('#board');
+ if(!lsGet(FKEY)){
+  $('#boardNote').textContent='Real airline schedules (times, gates, status) need your own free AeroDataBox key.';
+  box.innerHTML=`<form class="pick" id="keyForm"><label class="sr" for="keyIn">AeroDataBox key</label><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your RapidAPI key for AeroDataBox"><button type="submit">SAVE KEY</button></form><p class="hint">Get one free at <a class="ext" href="https://aerodatabox.com" target="_blank" rel="noopener">aerodatabox.com</a> (it runs through RapidAPI; subscribe to the free Basic plan). The key is stored only in this browser, never in the code or the repo. Each board refresh uses about 2 of your monthly units, and boards are cached for 15 minutes.</p>`;
+  $('#keyForm').addEventListener('submit',e=>{e.preventDefault();const k=$('#keyIn').value.trim();if(k){lsSet(FKEY,k);renderSched(a,true)}});
+  return;
+ }
+ $('#boardNote').textContent=`Loading ${a.i} schedule…`;
+ try{
+  const o=await loadFids(a.i,force);if(!MV.ap||MV.ap.apd!==a||B.src!=='sched')return;
+  const rows=o[B.dir],ol=document.createElement('ol');ol.className='alist';
+  $('#boardNote').textContent=`AeroDataBox · ${a.i} · next 12 h · updated ${Math.round((Date.now()-o.t)/60000)} min ago. Times are local.`;
+  if(!rows.length)ol.append(emptyEl('No scheduled flights returned for this window.'));
+  for(const f of rows.slice(0,60)){const late=f.rev&&f.rev!==f.sch;ol.append(rowEl(MV.ap,null,f.no||'—',[f.place&&`${B.dir==='arr'?'from':'to'} ${f.place}${f.code?' ('+f.code+')':''}`,f.air,f.gate&&`gate ${f.gate}`,f.term&&`T${f.term}`].filter(Boolean).join(' · '),[late?`${f.sch}→${f.rev}`:f.sch,f.st.toUpperCase()||'—'],/cancel/i.test(f.st)?'CANCELLED':/delay/i.test(f.st)||late?'LATE':''))}
+  box.textContent='';box.append(ol);
+  const ctl=document.createElement('div');ctl.className='mrow';ctl.innerHTML='<button type="button" id="fRef">REFRESH</button><button type="button" id="fForget">FORGET KEY</button>';box.append(ctl);
+  $('#fRef').addEventListener('click',()=>renderSched(a,true));$('#fForget').addEventListener('click',()=>{lsSet(FKEY,null);renderSched(a)});
+ }catch(e){
+  $('#boardNote').textContent=e.status===401||e.status===403?'AeroDataBox rejected the key. Check it, and that you subscribed to the free plan on RapidAPI.':e.status===429?'Your AeroDataBox monthly units are used up (or you hit the per-second limit). Live boards still work.':`Couldn't load the schedule (${why(e)}).`;
+  box.innerHTML='<div class="mrow"><button type="button" id="fRetry">TRY AGAIN</button><button type="button" id="fForget">FORGET KEY</button></div>';
+  $('#fRetry').addEventListener('click',()=>renderSched(a,true));$('#fForget').addEventListener('click',()=>{lsSet(FKEY,null);renderSched(a)});
+ }
+}
+$('#segDir').addEventListener('click',e=>{const b=e.target.closest('button');if(b){B.dir=b.dataset.d;renderAirport()}});
+$('#segSrc').addEventListener('click',e=>{const b=e.target.closest('button');if(b){B.src=b.dataset.s;renderAirport()}});
+$('#board').addEventListener('click',e=>{const b=e.target.closest('.arow');if(b&&b.dataset.hex)select(MV.ap,b.dataset.hex)});
+$('#apPos').addEventListener('click',e=>{const b=e.target.closest('.pos');if(b&&MV.ap&&MV.ap.apd){tuneTo(MV.ap.apd,b.dataset.k);renderPos(MV.ap.apd)}});
+$('#apForm').addEventListener('submit',e=>{e.preventDefault();const a=findAirport($('#apIn').value);a?openAirport(a.i):($('#apStat').textContent='Pick an airport from the list (ICAO, IATA or name).',$('#apStat').className='stat err')});
+$('#apIn').addEventListener('change',()=>{const a=findAirport($('#apIn').value);if(a&&(!MV.ap||!MV.ap.apd||a.i!==MV.ap.apd.i))openAirport(a.i)});
+const POSW={TWR:'Tower',GND:'Ground',APP:'Approach',DEP:'Departure'};
+const callName=(a,pos)=>{const f=a.f&&a.f[pos];return `${(f&&f[1])||a.c||a.n} ${(f&&f[2])||POSW[pos]}`};
+function apFrom(a,pos){
+ const f=a.f&&a.f[pos],hd=[...new Set((a.r||[]).map(r=>r[1]%180))];
+ return {id:a.i,unit:pos,freq:f?f[0]:'—',call:callName(a,pos),name:a.n,lat:a.la,lon:a.lo,tz:a.z,rwys:hd.length?hd:[0],land:a.r?a.r[0][0]:'27',dep:a.r?(a.r[1]||a.r[0])[0]:'27',air:['UAE','QTR','BAW','DLH','AFR','SIA','AIC','IGO','UAL','DAL'],data:a};
+}
+function tuneTo(a,pos){
+ if(!(a.f&&a.f[pos]))pos=a.f&&a.f.TWR?'TWR':a.f?Object.keys(a.f)[0]||'TWR':'TWR';
+ const changed=S.ap.id!==a.i||S.ap.unit!==pos;
+ S.ap=apFrom(a,pos);save();renderFreqs();selectAirport();
+ if(changed&&E.running)log('SYS',`Tuned to ${a.i} ${pos} ${S.ap.freq} (${S.ap.call}).`);
+}
+function openAirport(icao){
+ const a=AP.find(x=>x.i===icao)||AP.find(x=>x.i===S.ap.id)||AP.find(x=>x.i==='EGLL')||AP[0],v=initMap('ap');
+ v.apd=a;$('#apIn').value=apLabel(a);$('#apTitle').textContent=`${a.n}${a.c?' · '+a.c:''}`;
+ const h='#airport-'+a.i.toLowerCase();if(location.hash!==h)setHash(h);$('#tabAp').setAttribute('href',h);
+ tuneTo(a,S.ap.id===a.i?S.ap.unit:'TWR');renderPos(a);
+ $('#liveatc').href='https://www.liveatc.net/search/?icao='+encodeURIComponent(a.i);
+ setCenter(v,a.la,a.lo,40);renderAirport();poll(true);
+}
+
+/* --- Simulated ATC that talks to the real traffic around the tuned airport --- */
+const PHON=['Alpha','Bravo','Charlie','Delta','Echo','Foxtrot','Golf','Hotel','Kilo','Lima','Mike','November'];
+const fq=(a,k)=>a.f&&a.f[k]?String(+a.f[k][0]):'';
+const fqSay=f=>{if(!f)return '';const [i,d]=f.split('.');return dig(i)+(d?' decimal '+dig(d):'')};
+const rwyFor=(a,hdg)=>{const r=a.r;if(!r||!r.length)return '';if(hdg==null)return r[0][0];let b=r[0],bd=999;for(const x of r){const dd=Math.abs(((x[1]-hdg+540)%360)-180);if(dd<bd){bd=dd;b=x}}return b[0]};
+const rwyHdg=(a,id)=>{const x=(a.r||[]).find(r=>r[0]===id);return x?x[1]:0};
+let lastRb=null;
+function liveAtc(){
+ const v=MV.ap,a=v&&v.apd;
+ if(!a||a.i!==S.ap.id||!v.list.length||Date.now()-v.at>90000)return null;
+ const pos=S.ap.unit,all=v.list.filter(x=>x.cs).map(x=>Object.assign({x},classify(x,a)));
+ let pool=pos==='GND'?all.filter(c=>c.k==='gnd'||c.ph==='TAXI'||c.ph==='LANDED'):pos==='TWR'?all.filter(c=>['FINAL','LANDED','TAXI','TAKEOFF'].includes(c.ph)):all.filter(c=>['APPROACH','INBOUND','CLIMB'].includes(c.ph));
+ if(!pool.length)pool=all.filter(c=>c.k!=='ovf');if(!pool.length)pool=all;if(!pool.length)return null;
+ const c=pick(pool);lastCs=c.x.cs;return atcFor(c,pos,a);
+}
+function atcFor(c,pos,a){
+ const x=c.x,cs=x.cs,v=sayCs(cs),call=S.ap.call,ground=c.k==='gnd'||c.ph==='TAXI'||c.ph==='LANDED';
+ const rw=rwyFor(a,ground?null:x.hdg),R=rw?` runway ${rw}`:'',Rs=rw?` runway ${sayRwy(rw)}`:'';
+ const wd=(Math.round(((rw?rwyHdg(a,rw):x.hdg)+rnd(-30,30)+360)%360/10)*10)||360,wk=Math.round(rnd(4,14)),wd3=String(wd).padStart(3,'0');
+ const W=`wind ${wd3} at ${wk}`,Ws=`wind ${dig(wd3)} at ${dig(wk)}`;
+ const tl=/^[KCP]/.test(a.i)?18000:10000,lvl=ft=>ft>=tl?[`flight level ${Math.round(ft/1000)*10}`,`flight level ${dig(Math.round(ft/1000)*10)}`]:[`${(Math.round(ft/1000)*1000).toLocaleString()} feet`,`${Math.round(ft/1000)} thousand`];
+ const L=(l,s,rl,rs)=>({line:[l,s],rb:[rl,rs]}),twy=pick(PHON)+(Math.random()<.5?' '+pick(PHON):'');
+ const gnd=fq(a,'GND'),twr=fq(a,'TWR'),dep=fq(a,'DEP')||fq(a,'APP');
+ if(c.ph==='FINAL')return L(`${cs}, ${call},${R}, ${W}, cleared to land.`,`${v}, ${call},${Rs}, ${Ws}, cleared to land.`,`Cleared to land${R}, ${cs}.`,`Cleared to land${Rs}, ${v}.`);
+ if(c.ph==='LANDED')return pos==='GND'?L(`${cs}, ${call}, taxi to stand via ${twy}.`,`${v}, ${call}, taxi to stand via ${twy}.`,`Stand via ${twy}, ${cs}.`,`Stand via ${twy}, ${v}.`)
+  :L(`${cs}, vacate when able${gnd?', contact ground '+gnd:''}.`,`${v}, vacate when able${gnd?', contact ground '+fqSay(gnd):''}.`,`Vacating${gnd?', ground '+gnd:''}, ${cs}.`,`Vacating${gnd?', ground '+fqSay(gnd):''}, ${v}.`);
+ if(c.ph==='TAXI'||c.k==='gnd')return pos==='GND'?(Math.random()<.5?L(`${cs}, ${call}, taxi to holding point${R} via ${twy}.`,`${v}, ${call}, taxi to holding point${Rs} via ${twy}.`,`Holding point${R} via ${twy}, ${cs}.`,`Holding point${Rs} via ${twy}, ${v}.`)
+  :L(`${cs}, ${call}, push back and start up approved.`,`${v}, ${call}, push back and start up approved.`,`Push and start approved, ${cs}.`,`Push and start approved, ${v}.`))
+  :L(`${cs},${R}, ${W}, cleared for takeoff.`,`${v},${Rs}, ${Ws}, cleared for takeoff.`,`Cleared for takeoff${R}, ${cs}.`,`Cleared for takeoff${Rs}, ${v}.`);
+ if(c.ph==='TAKEOFF')return L(`${cs}, contact departure${dep?' '+dep:''}, good day.`,`${v}, contact departure${dep?' '+fqSay(dep):''}, good day.`,`Departure${dep?' '+dep:''}, ${cs}, good day.`,`Departure${dep?' '+fqSay(dep):''}, ${v}, good day.`);
+ if(c.ph==='CLIMB'){const t=lvl(Math.min(37000,Math.ceil((x.alt+4000)/1000)*1000));return L(`${cs}, ${call}, radar contact, climb ${t[0]}.`,`${v}, ${call}, radar contact, climb ${t[1]}.`,`Climb ${t[0]}, ${cs}.`,`Climb ${t[1]}, ${v}.`)}
+ if(c.ph==='APPROACH'&&c.agl<7000&&rw){const ih=Math.round(((rwyHdg(a,rw)+(Math.random()<.5?30:-30))+360)%360/10)*10||360,ih3=String(ih).padStart(3,'0'),turn=((ih-x.hdg+540)%360)-180>0?'right':'left';
+  return L(`${cs}, turn ${turn} heading ${ih3}, cleared ILS${R}.`,`${v}, turn ${turn} heading ${dig(ih3)}, cleared I L S${Rs}.`,`${title(turn)} heading ${ih3}, cleared ILS${R}, ${cs}.`,`${title(turn)} heading ${dig(ih3)}, cleared I L S${Rs}, ${v}.`)}
+ if(c.k==='arr'){if(pos==='APP'&&c.dn<15&&twr)return L(`${cs}, contact tower ${twr}.`,`${v}, contact tower ${fqSay(twr)}.`,`Tower ${twr}, ${cs}.`,`Tower ${fqSay(twr)}, ${v}.`);
+  const t=lvl(Math.max(3000+(a.e||0),Math.floor((x.alt-3000)/1000)*1000)),sp=pick([250,220,210,190]);
+  return L(`${cs}, ${call}, descend ${t[0]}, reduce speed ${sp}.`,`${v}, ${call}, descend ${t[1]}, reduce speed ${dig(sp)}.`,`Descend ${t[0]}, speed ${sp}, ${cs}.`,`Descend ${t[1]}, speed ${dig(sp)}, ${v}.`)}
+ const t=lvl(Math.round(x.alt/1000)*1000);
+ return L(`${cs}, ${call}, maintain ${t[0]}.`,`${v}, ${call}, maintain ${t[1]}.`,`Maintain ${t[0]}, ${cs}.`,`Maintain ${t[1]}, ${v}.`);
+}
+
+/* --- Tabs + shareable links (#focus, #city-<slug>, #airport-<icao>) --- */
+const VIEWS={focus:'#vFocus',overhead:'#vOver',airport:'#vAir'};
+async function route(){
+ const h=decodeURIComponent(location.hash.slice(1)).toLowerCase();
+ const v=h.startsWith('city-')||h==='overhead'?'overhead':h.startsWith('airport-')||h==='airport'?'airport':'focus';
+ view=v;
+ for(const k in VIEWS)$(VIEWS[k]).hidden=k!==v;
+ document.querySelectorAll('.tabs a').forEach(t=>t.setAttribute('aria-current',t.dataset.v===v?'page':'false'));
+ if(v==='focus'){if($('#opensky').checked)fetchSky();return}
+ const st=$(v==='overhead'?'#ovStat':'#apStat');
+ try{await loadData()}catch(e){st.textContent=`Couldn't load the airport/city lists (${why(e)}). Serve the folder over http (see README); opening the file directly won't work.`;st.className='stat err';return}
+ if(v==='overhead'){initMap('ov');const s=h.startsWith('city-')?h.slice(5):'';if(s&&(!OV.city||OV.city.s!==s)||!OV.city)openCity(s||S.city||'london-gb');else{MV.ov.map&&MV.ov.map.invalidateSize();renderOver();poll(true)}}
+ else{initMap('ap');const s=h.startsWith('airport-')?h.slice(8).toUpperCase():'',cur=MV.ap.apd;if(!cur||s&&cur.i!==s)openAirport(s||S.ap.id);else{MV.ap.map&&MV.ap.map.invalidateSize();renderAirport();poll(true)}}
+}
+addEventListener('hashchange',route);
+
+/* --- One poller for whichever live tab is open; pauses when the page is hidden --- */
+let polling=false;
+async function poll(force){
+ if(document.hidden||view==='focus')return;
+ const v=view==='overhead'?MV.ov:MV.ap;if(!v||!v.center||(polling&&!force))return;
+ polling=true;const key=v.center.join();
+ try{
+  const res=await fetchTraffic(v.center[0],v.center[1],v.range);if(v.center.join()!==key)return;
+  mergeList(v,res.list);v.src=res.src;v.err='';v.at=Date.now();
+  resolveRoutes(v.list.slice().sort((p,q)=>p.dist-q.dist)).then(ok=>{if(ok)renderPanel(true);if(v.id==='ov')checkOverhead(v)});
+ }catch(e){if(v.center.join()===key)v.err=e.message}
+ finally{polling=false;renderPanel(true)}
+}
+setInterval(poll,10000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 
 /* ================= Keyboard ================= */
 addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey||(dlg.open))return;
+ if(e.key==='Escape'&&!card.hidden){closeCard();renderPanel();return}
  if(e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]'))return;
  if(e.code==='Space'){e.preventDefault();power(!E.running)}
  else if(e.key==='m'||e.key==='M')toggleMuteAll();
@@ -736,11 +1254,13 @@ const tzFmt={},hms=tz=>(tzFmt[tz]||(tzFmt[tz]=new Intl.DateTimeFormat('en-GB',{t
 const TZN={'Asia/Kolkata':'IST','Asia/Calcutta':'IST','Asia/Tokyo':'JST','Asia/Dubai':'GST','Asia/Singapore':'SGT','Asia/Hong_Kong':'HKT'};
 const tzAbbr=tz=>{if(TZN[tz])return TZN[tz];try{return new Intl.DateTimeFormat(tz.startsWith('Europe/London')?'en-GB':'en-US',{timeZone:tz,timeZoneName:'short'}).formatToParts(new Date()).find(p=>p.type==='timeZoneName').value}catch(e){return ''}};
 const myTz=Intl.DateTimeFormat().resolvedOptions().timeZone;
-function clocks(){$('#cUtc').textContent=utc();$('#cLoc').textContent=hms(myTz);$('#cApt').textContent=hms(S.ap.tz)}
+function clocks(){$('#cUtc').textContent=utc();$('#cLoc').textContent=hms(myTz);$('#cApt').textContent=hms(S.ap.tz);updMeta()}
 function clockLabels(){$('#lLoc').textContent='LCL · '+tzAbbr(myTz);$('#lApt').textContent=S.ap.id+' · '+tzAbbr(S.ap.tz)}
 setInterval(clocks,1000);
 if(S.urls[S.ap.id])$('#url').value=S.urls[S.ap.id];
 selectAirport();renderStatus();requestAnimationFrame(frame);
+if(saved.ap&&!AIRPORTS.some(a=>a.id===saved.ap))loadData().then(()=>{const d=AP.find(x=>x.i===saved.ap);if(d&&S.ap.id!==d.i)tuneTo(d,saved.pos||'TWR')}).catch(()=>{});
+route();
 }
 </script>
 </body>
