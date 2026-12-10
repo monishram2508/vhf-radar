@@ -772,7 +772,7 @@ const LIVE_SRC=[
 ];
 const cool={},lastWhy={};
 // Optional proxy (see proxy/worker.js). Set PROXY_DEFAULT to your Worker URL to make it the default for every visitor.
-const PROXY_DEFAULT='';
+const PROXY_DEFAULT='https://vhf-rain-proxy.smonishram.workers.dev';
 const proxyBase=()=>{let p='';try{p=localStorage.getItem('vhfrain.proxy')||''}catch(e){}return (p||PROXY_DEFAULT).trim().replace(/\/+$/,'')};
 const viaProxy=u=>{const p=proxyBase();return p?`${p}/?url=${encodeURIComponent(u)}`:u};
 async function getJSON(url,opt){
