@@ -17,7 +17,7 @@ Then open <http://localhost:8080>. You can also double-click `index.html`, but s
 - **Distant thunder**: brown noise through a moving low-pass filter, with randomised multi-bump rolling envelopes every 16–48 s. There's also a manual "Roll thunder" button.
 - **Cabin / server hum**: a low-passed brown-noise airframe drone plus slowly wobbling 60 / 120 / 180 Hz tones.
 - **VHF radio**: 300–3000 Hz band-passed hiss through a squelch gate. You get key-up clicks, squelch tails, and random squelch bursts whenever no external stream is playing.
-- **Simulated VHF chatter**: speech-like babble (a buzzy source through two moving formant filters, syllable by syllable), plus 1020 Hz Morse idents of the selected airport. The RX log shows made-up phraseology using callsigns from the scope.
+- **Simulated VHF chatter**: real spoken ATC phraseology ("Delta 4 1 2, runway 2 2 left, cleared to land") read by your browser's built-in speech voices, with a controller voice and a pilot voice that reads back. Each call is framed by a squelch key-up, carrier hiss and a squelch tail, and the RX log shows the text. Callsigns come from the scope. There's also a quiet 1020 Hz Morse ident of the airport every couple of minutes. If the browser has no voices, it falls back to formant-synth babble.
 - Master knob, four channel knobs with mute toggles and level meters, and a soft compressor on the output.
 - All loops use crossfaded seams, so you never hear a click when a noise loop repeats.
 
@@ -25,12 +25,16 @@ Then open <http://localhost:8080>. You can also double-click `index.html`, but s
 - Paste any direct Icecast / Shoutcast / MP3 / AAC URL and press **TUNE**.
 - **Radio bandpass filter** sends the stream through a cockpit EQ: 300 Hz high-pass, 3.2 kHz low-pass, and light tanh saturation.
 - Airport presets: `KJFK TWR 119.10`, `EGLL APP 119.72`, `RJTT TWR 118.10`, `KSFO GND 121.80`, `KLAX TWR 120.95`. Picking one re-centres the radar and changes the Morse ident.
+- **LOAD FILE** plays a local recording (MP3 / WAV / AAC), on a loop and through the full cockpit EQ and oscilloscope. Because it's local, it works offline and CORS never gets in the way.
 - **ATTACH TO FREQ** saves the current URL on the selected preset (stored in `localStorage`). Selecting that preset later tunes it automatically.
+
+**Top bar clocks**
+- UTC, your local time, and the selected airport's local time, each with its time-zone abbreviation.
 
 **Radar scope and oscilloscope**
 - A 40 NM approach scope with a 4-second sweep, phosphor-fading blips, history trails, 1-minute velocity vectors and data tags (`DAL412 / FL350 460 KT`).
 - Simulated traffic: arrivals descend and turn toward the field, departures climb, and overflights pass at FL300–410.
-- **Live ADS-B (OpenSky)** toggle: polls `opensky-network.org/api/states/all` for the box around the airport every 15 s. If the request is rate-limited, offline or blocked, it falls back to simulated traffic.
+- **Live ADS-B** toggle: every 15 s it pulls real aircraft within 40 NM of the airport from [adsb.lol](https://adsb.lol) (free, no key). If that fails it tries the [OpenSky Network](https://opensky-network.org) API, and if both are unavailable (rate-limited, offline or blocked) it falls back to simulated traffic and says why.
 - A real-time `AnalyserNode` oscilloscope with zero-crossing trigger, auto-gain and an RMS dBFS readout.
 
 ## Keyboard shortcuts
@@ -76,7 +80,7 @@ One file, `index.html`, containing:
 
 - Browsers only allow audio to start after a click or key press, so press **ENGAGE** or `Space` to begin.
 - The radio chatter and RX log are simulated and don't represent real ATC traffic.
-- OpenSky's anonymous API has daily rate limits. When it's unavailable, the scope says so and keeps running on simulated traffic.
+- Live traffic comes from community ADS-B networks (adsb.lol, OpenSky). Coverage depends on volunteer receivers near each airport, and both services can change their limits or terms. Please credit them if you fork this.
 
 ## License
 

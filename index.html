@@ -30,31 +30,28 @@ button[aria-pressed=true]{color:var(--bg);background:var(--amber);border-color:v
 <body>
 
 <style>
-.top{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;padding:14px max(2vw,14px);border-bottom:1px solid var(--line);background:linear-gradient(#0f141c,#0b0f15)}
-.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
-.brand svg{width:44px;height:44px;flex:none}
-.brand h1{font:400 30px/1.05 "Share Tech Mono",monospace;color:var(--amber);text-shadow:0 0 12px rgba(255,176,0,.35)}
-.brand p{font-size:13px;color:var(--dim)}
-.tele{display:flex;flex-wrap:wrap;gap:6px 18px;font:15px "Share Tech Mono",monospace;color:var(--dim)}
-.tele b{color:var(--green);font-weight:400;text-shadow:0 0 8px rgba(0,255,102,.4)}
-.tele b.off{color:var(--dim);text-shadow:none}.tele b.warn{color:var(--amber)}
-.mbox{display:flex;align-items:center;gap:12px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;padding:12px max(2vw,14px);border-bottom:1px solid var(--line);background:linear-gradient(#0f141c,#0b0f15)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.clk{display:flex;flex-direction:column;line-height:1.15;font-family:"Share Tech Mono",monospace}
+.clk small{font-size:13px;color:var(--dim);letter-spacing:.06em}
+.clk b{font-weight:400;font-size:24px;color:var(--green);text-shadow:0 0 10px rgba(0,255,102,.35);font-variant-numeric:tabular-nums;white-space:nowrap}
+.clk b.amb{color:var(--amber);text-shadow:0 0 10px rgba(255,176,0,.35)}
+.clk b.off{color:var(--dim);text-shadow:none}.clk b.warn{color:var(--amber)}
+.ctl{display:flex;gap:12px;align-items:center}
 .power{min-width:132px;font-weight:800;color:var(--green);border-color:var(--green-d)}
 .power[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#03140a;box-shadow:0 0 18px rgba(0,255,102,.4)}
 .mk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim)}
 .mk .knob{width:58px}
+@media(max-width:600px){.top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.clk b{font-size:20px}.ctl{grid-column:1/-1;justify-content:space-between}}
 </style>
 <header class="top">
-  <div class="brand">
-    <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="#06110b" stroke="#00FF66" stroke-opacity=".5"/><circle cx="22" cy="22" r="12" fill="none" stroke="#00FF66" stroke-opacity=".25"/><path d="M22 22 L22 2 A20 20 0 0 1 39 12 Z" fill="#00FF66" fill-opacity=".35"/><circle cx="31" cy="15" r="2" fill="#FFB000"/></svg>
-    <div><h1>VHF &amp; Rain</h1><p>Lo-fi aviation ambience mixer</p></div>
-  </div>
-  <div class="tele" aria-live="polite">
-    <span>UTC <b id="utc">--:--:--</b></span>
-    <span>FREQ <b id="tFreq">119.10</b></span>
-    <span>STATUS <b id="tStat" class="off">STANDBY</b></span>
-  </div>
-  <div class="mbox">
+  <h1 class="sr">VHF &amp; Rain: lo-fi aviation ambience mixer</h1>
+  <div class="clk"><small>UTC</small><b id="cUtc">--:--:--</b></div>
+  <div class="clk"><small id="lLoc">LOCAL</small><b id="cLoc">--:--:--</b></div>
+  <div class="clk"><small id="lApt">KJFK</small><b id="cApt" class="amb">--:--:--</b></div>
+  <div class="clk"><small>FREQ</small><b id="tFreq" class="amb">119.10</b></div>
+  <div class="clk"><small>STATUS</small><b id="tStat" class="off" aria-live="polite">STANDBY</b></div>
+  <div class="ctl">
     <button id="power" class="power" aria-pressed="false" title="Space">▶ ENGAGE</button>
     <div class="mk"><div id="kMaster"></div><span>MASTER<br><b id="mVal" class="mono" style="color:var(--amber);font-weight:400">75</b></span></div>
     <button id="muteAll" aria-pressed="false" title="M">MUTE ALL</button>
@@ -88,7 +85,7 @@ button[aria-pressed=true]{color:var(--bg);background:var(--amber);border-color:v
     <div class="ph">
       <h2 id="hRadar">APPROACH SCOPE</h2>
       <span class="meta" id="apInfo">KJFK</span>
-      <label class="sw" style="margin-left:auto"><input type="checkbox" id="opensky"> Live ADS-B (OpenSky)</label>
+      <label class="sw" style="margin-left:auto"><input type="checkbox" id="opensky"> Live ADS-B</label>
     </div>
     <div class="fig scope"><canvas id="radar" aria-label="Radar scope showing aircraft around the selected airport" role="img"></canvas></div>
     <div class="pf"><span id="trafficSrc">SIM TRAFFIC</span><span>RNG <b>40 NM</b></span><span>SWEEP <b>4.0 S</b></span><span id="apName"></span></div>
@@ -163,6 +160,7 @@ kbd{font:12px "Share Tech Mono",monospace;padding:1px 6px;border-radius:4px;bord
       <input id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.com:8000/stream.mp3">
       <button type="submit">TUNE</button>
       <button type="button" id="attach" title="Save this URL on the selected frequency card">ATTACH TO FREQ</button>
+      <button type="button" id="fileBtn" title="Play a local recording through the cockpit EQ">LOAD FILE</button><input type="file" id="file" accept="audio/*" hidden>
       <button type="button" id="eject">EJECT</button>
       <button type="button" id="help" aria-haspopup="dialog" title="How to add streams">?</button>
     </form>
@@ -171,7 +169,7 @@ kbd{font:12px "Share Tech Mono",monospace;padding:1px 6px;border-radius:4px;bord
       <label class="sw"><input type="checkbox" id="bandpass"> Radio bandpass filter</label>
     </div>
     <p class="stat" id="stat" aria-live="polite">NO EXTERNAL STREAM · SIM CHATTER ON STANDBY</p>
-    <div class="rxh"><span>RX LOG</span><span>Simulated phraseology, not real traffic</span></div>
+    <div class="rxh"><span>RX LOG</span><span>Simulated phraseology, spoken by your browser’s voice. Not real traffic.</span></div>
     <ol class="rx" id="rx" aria-live="off"><li><time>--:--:--</time><em>SYS</em><span>Press ENGAGE (or Space) to power up the console.</span></li></ol>
   </section>
 </div>
@@ -194,6 +192,7 @@ dialog pre{background:#06090d;border:1px solid #1d2632;border-radius:6px;padding
   <span><kbd>M</kbd> mute all</span>
   <span><kbd>1</kbd>–<kbd>4</kbd> toggle layers</span>
   <span>Open source · MIT · Web Audio + Canvas, zero dependencies</span>
+  <span>Live traffic: <a href="https://adsb.lol" style="color:var(--green)">adsb.lol</a> · <a href="https://opensky-network.org" style="color:var(--green)">OpenSky Network</a></span>
 </footer>
 
 <dialog id="dlg" aria-labelledby="dlgT">
@@ -205,6 +204,7 @@ dialog pre{background:#06090d;border:1px solid #1d2632;border-radius:6px;padding
     <li>Got a <code>.pls</code> or <code>.m3u</code> playlist? Open it in a text editor and copy the <code>http…</code> line inside.</li>
     <li>Click <b>ATTACH TO FREQ</b> to save the URL on the selected airport card. It reloads next visit.</li>
     <li>Only use streams you're allowed to listen to, and check each provider's terms.</li>
+    <li>Have an ATC recording (MP3/WAV)? <b>LOAD FILE</b> loops it through the full cockpit EQ, offline, with no CORS issues.</li>
   </ul>
   <h3>If the browser blocks it</h3>
   <ul>
@@ -232,11 +232,11 @@ const store={get(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e)
 const MORSE={A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..',0:'-----',1:'.----',2:'..---',3:'...--',4:'....-',5:'.....',6:'-....',7:'--...',8:'---..',9:'----.'};
 
 const AIRPORTS=[
- {id:'KJFK',unit:'TWR',freq:'119.10',call:'Kennedy Tower',name:'New York · John F. Kennedy Intl',lat:40.6413,lon:-73.7781,rwys:[31,121],land:'22L',dep:'31L',air:['DAL','JBU','AAL','BAW','AFR','UAE']},
- {id:'EGLL',unit:'APP',freq:'119.72',call:'Heathrow Director',name:'London · Heathrow',lat:51.4700,lon:-0.4543,rwys:[90],land:'27R',dep:'27L',air:['BAW','VIR','DLH','AFR','UAE','SIA']},
- {id:'RJTT',unit:'TWR',freq:'118.10',call:'Tokyo Tower',name:'Tokyo · Haneda',lat:35.5494,lon:139.7798,rwys:[157,40],land:'34R',dep:'05',air:['JAL','ANA','SKY','ADO','APJ']},
- {id:'KSFO',unit:'GND',freq:'121.80',call:'San Francisco Ground',name:'San Francisco Intl',lat:37.6213,lon:-122.3790,rwys:[118,28],land:'28R',dep:'01L',air:['UAL','ASA','SWA','DAL','CPA']},
- {id:'KLAX',unit:'TWR',freq:'120.95',call:'LA Tower',name:'Los Angeles Intl',lat:33.9416,lon:-118.4085,rwys:[83],land:'24R',dep:'25R',air:['AAL','DAL','SWA','QFA','KAL']}
+ {id:'KJFK',tz:'America/New_York',unit:'TWR',freq:'119.10',call:'Kennedy Tower',name:'New York · John F. Kennedy Intl',lat:40.6413,lon:-73.7781,rwys:[31,121],land:'22L',dep:'31L',air:['DAL','JBU','AAL','BAW','AFR','UAE']},
+ {id:'EGLL',tz:'Europe/London',unit:'APP',freq:'119.72',call:'Heathrow Director',name:'London · Heathrow',lat:51.4700,lon:-0.4543,rwys:[90],land:'27R',dep:'27L',air:['BAW','VIR','DLH','AFR','UAE','SIA']},
+ {id:'RJTT',tz:'Asia/Tokyo',unit:'TWR',freq:'118.10',call:'Tokyo Tower',name:'Tokyo · Haneda',lat:35.5494,lon:139.7798,rwys:[157,40],land:'34R',dep:'05',air:['JAL','ANA','SKY','ADO','APJ']},
+ {id:'KSFO',tz:'America/Los_Angeles',unit:'GND',freq:'121.80',call:'San Francisco Ground',name:'San Francisco Intl',lat:37.6213,lon:-122.3790,rwys:[118,28],land:'28R',dep:'01L',air:['UAL','ASA','SWA','DAL','CPA']},
+ {id:'KLAX',tz:'America/Los_Angeles',unit:'TWR',freq:'120.95',call:'LA Tower',name:'Los Angeles Intl',lat:33.9416,lon:-118.4085,rwys:[83],land:'24R',dep:'25R',air:['AAL','DAL','SWA','QFA','KAL']}
 ];
 const CH=[
  {id:'rain',key:'1',name:'Rain / glass',sub:'pink noise + drops',def:60},
@@ -273,7 +273,7 @@ class AmbienceEngine{
   for(const {id} of CH){const g=c.createGain();g.gain.value=0;const a=c.createAnalyser();a.fftSize=512;g.connect(a);g.connect(this.master);this.ch[id]={g,a}}
   this.buildRain();this.buildThunder();this.buildHum();this.buildRadio();
   const now=c.currentTime;
-  this.nextThunder=now+rnd(5,11);this.nextRadio=now+1.5;this.nextIdent=now+rnd(9,16);this.busyUntil=0;
+  this.nextThunder=now+rnd(5,11);this.nextRadio=now+1.5;this.nextIdent=now+rnd(25,40);this.busyUntil=0;
   this.apply();
   this.timer=setInterval(()=>this.tick(),100);
  }
@@ -355,7 +355,7 @@ class AmbienceEngine{
   this.sq=c.createGain();this.sq.gain.value=0;
   this.hiss=c.createGain();this.hiss.gain.value=.014;
   st.connect(hp);hp.connect(lp);lp.connect(pk);pk.connect(this.sq);this.sq.connect(this.radioBus);pk.connect(this.hiss);this.hiss.connect(this.radioBus);
-  this.voiceIn=c.createGain();const vhp=this.biq('highpass',300),vlp=this.biq('lowpass',3000),vsh=this.shaper(18),vo=c.createGain();vo.gain.value=.5;
+  this.voiceIn=c.createGain();const vhp=this.biq('highpass',300),vlp=this.biq('lowpass',3000),vsh=this.shaper(7),vo=c.createGain();vo.gain.value=.5;
   this.voiceIn.connect(vhp);vhp.connect(vlp);vlp.connect(vsh);vsh.connect(vo);vo.connect(this.radioBus);
   // Cockpit EQ for external streams: 300 Hz HP + 3.2 kHz LP + light saturation
   this.eqIn=c.createGain();const ehp=this.biq('highpass',300),elp=this.biq('lowpass',3200),esh=this.shaper(5),emk=c.createGain();emk.gain.value=1.5;
@@ -365,9 +365,9 @@ class AmbienceEngine{
   for(let i=0;i<n;i++)d[i]=(i<2?.9:0)+(Math.random()*2-1)*Math.exp(-i/(n*.18))*.7;
  }
  shaper(k){const s=this.ctx.createWaveShaper(),n=1024,cv=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;cv[i]=Math.tanh(k*x/4)/Math.tanh(k/4)}s.curve=cv;s.oversample='2x';return s}
- click(t,lv=1){const s=this.ctx.createBufferSource(),g=this.ctx.createGain();s.buffer=this.clickBuf;g.gain.value=.45*lv;s.connect(g);g.connect(this.radioBus);s.onended=()=>{s.disconnect();g.disconnect()};s.start(t)}
+ click(t,lv=1){const s=this.ctx.createBufferSource(),g=this.ctx.createGain();s.buffer=this.clickBuf;g.gain.value=.28*lv;s.connect(g);g.connect(this.radioBus);s.onended=()=>{s.disconnect();g.disconnect()};s.start(t)}
  squelch(t){
-  const g=this.sq.gain,d=rnd(.12,.5),l=rnd(.25,.42);
+  const g=this.sq.gain,d=rnd(.12,.5),l=rnd(.14,.26);
   g.cancelScheduledValues(t);g.setValueAtTime(0,t);g.linearRampToValueAtTime(l,t+.008);g.setValueAtTime(l*.85,t+d);g.linearRampToValueAtTime(0,t+d+.03);
   this.click(t);this.click(t+d+.03,.6);
  }
@@ -399,7 +399,7 @@ class AmbienceEngine{
   const c=this.ctx,o=c.createOscillator(),g=c.createGain(),u=.075;o.frequency.value=1020;g.gain.value=0;o.connect(g);g.connect(this.voiceIn);
   let tt=t;
   for(const ch of id.toUpperCase()){
-   for(const s of MORSE[ch]||''){const len=s==='.'?u:u*3;g.gain.setValueAtTime(0,tt);g.gain.linearRampToValueAtTime(.28,tt+.005);g.gain.setValueAtTime(.28,tt+len-.005);g.gain.linearRampToValueAtTime(0,tt+len);tt+=len+u}
+   for(const s of MORSE[ch]||''){const len=s==='.'?u:u*3;g.gain.setValueAtTime(0,tt);g.gain.linearRampToValueAtTime(.14,tt+.005);g.gain.setValueAtTime(.14,tt+len-.005);g.gain.linearRampToValueAtTime(0,tt+len);tt+=len+u}
    tt+=u*2;
   }
   o.onended=()=>{o.disconnect();g.disconnect()};o.start(t);o.stop(tt+.05);
@@ -413,25 +413,46 @@ class AmbienceEngine{
   if(now>=this.nextThunder){if(!S.muted.thunder&&S.levels.thunder>0)this.roll(now+.1);this.nextThunder=now+rnd(16,48)}
   if(S.muted.radio||S.levels.radio===0||this.streamActive||now<this.busyUntil||now<this.nextRadio)return;
   if(S.chatter){
-   if(now>=this.nextIdent){this.busyUntil=this.morse(now+.1,S.ap.id)+.5;this.nextIdent=now+rnd(35,60);this.onTx&&this.onTx('ident')}
-   else{this.lowVoice=!this.lowVoice;this.busyUntil=this.transmit(now+.1,rnd(1.3,3.6),this.lowVoice)+.3;this.onTx&&this.onTx('voice',this.lowVoice)}
+   if(now>=this.nextIdent){this.busyUntil=this.morse(now+.1,S.ap.id)+.5;this.nextIdent=now+rnd(90,150);this.onTx&&this.onTx('ident');this.nextRadio=this.busyUntil+rnd(2,5);return}
+   this.lowVoice=!this.lowVoice;
+   const line=this.getLine?this.getLine(this.lowVoice):null;
+   if(line&&this.speak(line[1],this.lowVoice)){this.onTx&&this.onTx('voice',this.lowVoice,line[0]);return}
+   this.busyUntil=this.transmit(now+.1,rnd(1.3,3.6),this.lowVoice)+.3;this.onTx&&this.onTx('voice',this.lowVoice,line&&line[0]);
    this.nextRadio=this.busyUntil+rnd(1.5,7);
   }else{this.squelch(now+.1);this.busyUntil=now+.9;this.nextRadio=now+rnd(5,14)}
+ }
+ // Spoken chatter via the browser's speech synth, framed by squelch key-up, carrier hiss and a squelch tail.
+ voices(){const ss=window.speechSynthesis;if(!ss)return [];const v=ss.getVoices().filter(x=>/^en/i.test(x.lang));v.sort((a,b)=>(b.localService-a.localService)||(/en-US/i.test(b.lang)-/en-US/i.test(a.lang)));return v}
+ ttsVol(){const S=this.S;return (S.muted.radio||S.masterMuted)?0:clamp((S.levels.radio/100)*(S.master/100)*1.3,0,1)}
+ hush(){if(window.speechSynthesis)speechSynthesis.cancel()}
+ speak(text,low){
+  const ss=window.speechSynthesis;if(!ss||!window.SpeechSynthesisUtterance||this.ttsVol()===0)return false;
+  const vs=this.voices();if(!vs.length)return false;
+  const u=new SpeechSynthesisUtterance(text),c=this.ctx,sg=this.sq.gain;
+  u.voice=low?vs[0]:(vs.find(v=>v!==vs[0]&&v.lang!==vs[0].lang)||vs[1]||vs[0]);u.lang=u.voice.lang;
+  u.rate=low?1.2:1.08;u.pitch=low?.85:1.1;u.volume=this.ttsVol();
+  this.utt=u;this.busyUntil=c.currentTime+30;
+  u.onstart=()=>{const t=c.currentTime;sg.cancelScheduledValues(t);sg.setValueAtTime(0,t);sg.linearRampToValueAtTime(.05,t+.01);this.click(t)};
+  let fin=false;const done=()=>{if(fin)return;fin=true;const t=c.currentTime,tail=rnd(.14,.26);
+   sg.cancelScheduledValues(t);sg.setValueAtTime(.05,t);sg.linearRampToValueAtTime(.24,t+.015);sg.setValueAtTime(.2,t+tail);sg.linearRampToValueAtTime(0,t+tail+.025);this.click(t+tail+.025,.6);
+   this.busyUntil=t+tail+.3;this.nextRadio=this.busyUntil+(low?rnd(.5,1.4):rnd(3,9))};
+  u.onend=done;u.onerror=done;ss.speak(u);return true;
  }
  apply(){
   if(!this.ctx)return;const S=this.S,t=this.ctx.currentTime;
   for(const id in this.ch){const v=S.levels[id]/100;this.ch[id].g.gain.setTargetAtTime(S.muted[id]?0:v*v,t,.04)}
   const m=S.master/100;this.master.gain.setTargetAtTime(S.masterMuted?0:m*m*1.8,t,.04);
   this.syncDirect();
+  if(this.ttsVol()===0||!this.running)this.hush();
  }
  syncDirect(){if(this.mode!=='direct'||!this.audio)return;const S=this.S,r=S.levels.radio/100,m=S.master/100;this.audio.volume=(S.muted.radio||S.masterMuted)?0:clamp(r*r*m*m*1.5,0,1)}
  route(){if(!this.src)return;this.src.disconnect();this.src.connect(this.S.bandpass?this.eqIn:this.dryIn)}
  // Try through the graph first (needs CORS); fall back to direct playback without EQ.
- async tune(url){
-  this.eject();const c=this.ctx;let a=new Audio();a.crossOrigin='anonymous';a.src=url;
+ async tune(url,loop){
+  this.eject();this.hush();const c=this.ctx;let a=new Audio();a.crossOrigin='anonymous';a.loop=!!loop;a.src=url;
   try{await a.play();this.src=c.createMediaElementSource(a);this.route();this.mode='graph'}
   catch(e1){
-   a.removeAttribute('src');a.load();a=new Audio(url);
+   a.removeAttribute('src');a.load();a=new Audio(url);a.loop=!!loop;
    try{await a.play()}catch(e2){throw new Error(e2&&e2.name==='NotAllowedError'?'Playback was blocked by the browser':'Stream unreachable, blocked, or not a direct audio URL')}
    this.mode='direct';
   }
@@ -446,7 +467,7 @@ class AmbienceEngine{
   if(this.src){this.src.disconnect();this.src=null}
   this.audio=null;this.streamActive=false;this.mode=null;
  }
- async setRunning(on){if(!this.ctx)return;if(on){await this.ctx.resume();if(this.audio)this.audio.play().catch(()=>{})}else{if(this.audio)this.audio.pause();await this.ctx.suspend()}}
+ async setRunning(on){if(!this.ctx)return;if(on){await this.ctx.resume();if(this.audio)this.audio.play().catch(()=>{})}else{if(this.audio)this.audio.pause();this.hush();await this.ctx.suspend()}}
  get running(){return !!this.ctx&&this.ctx.state==='running'}
 }
 const E=new AmbienceEngine(S);
@@ -529,6 +550,7 @@ E.onStream=kind=>{setStat(kind==='ended'?'Stream ended. Back to simulated chatte
 $('#sf').addEventListener('submit',e=>{e.preventDefault();tune($('#url').value.trim())});
 $('#attach').addEventListener('click',()=>{const u=$('#url').value.trim();if(u&&!/^https?:\/\//i.test(u)){setStat('Enter a full http:// or https:// URL to attach.','err');return}if(u)S.urls[S.ap.id]=u;else delete S.urls[S.ap.id];save();renderFreqs();setStat(u?`Stream attached to ${S.ap.id} ${S.ap.freq}.`:`Stream detached from ${S.ap.id}.`)});
 $('#eject').addEventListener('click',()=>{E.eject();renderFreqsLamp();renderStatus()});
+$('#chatter').addEventListener('change',()=>{if(!$('#chatter').checked)E.hush()});
 const dlg=$('#dlg');$('#help').addEventListener('click',()=>{dlg.showModal?dlg.showModal():dlg.setAttribute('open','')});
 $('#chatter').checked=S.chatter;$('#bandpass').checked=S.bandpass;
 $('#chatter').addEventListener('change',e=>{S.chatter=e.target.checked;save();renderStatus()});
@@ -539,24 +561,41 @@ function log(who,text,cls){
  const t=document.createElement('time');t.textContent=utc()+'Z';const w=document.createElement('em');w.textContent=who;const s=document.createElement('span');s.textContent=text;
  li.append(t,w,s);const rx=$('#rx');rx.prepend(li);while(rx.children.length>6)rx.lastChild.remove();
 }
-function phrase(ap,cs){
- const fl=Math.round(rnd(18,37))*10,c=ap.call;
+// Each line is [what the RX log shows, what the voice says]: callsigns as telephony, digits read one by one.
+const TEL={DAL:'Delta',JBU:'JetBlue',AAL:'American',BAW:'Speedbird',AFR:'Air France',UAE:'Emirates',VIR:'Virgin',DLH:'Lufthansa',SIA:'Singapore',JAL:'Japan Air',ANA:'All Nippon',SKY:'Skymark',ADO:'Air Do',APJ:'Air Peach',UAL:'United',ASA:'Alaska',SWA:'Southwest',CPA:'Cathay',QFA:'Qantas',KAL:'Korean Air',RYR:'Ryanair',EZY:'Easy',SAS:'Scandinavian',KLM:'K L M',THY:'Turkish',QTR:'Qatari',ETD:'Etihad',AIC:'Air India',IGO:'Ifly',ACA:'Air Canada',FDX:'Fedex',UPS:'U P S'};
+const dig=v=>String(v).replace(/\d/g,d=>' '+(d==='9'?'niner':d)+' ').replace(/\s+/g,' ').trim();
+const sayCs=cs=>{const m=/^([A-Z]{3})(\d+[A-Z]*)$/.exec(cs);return m&&TEL[m[1]]?`${TEL[m[1]]} ${dig(m[2])}`:cs.split('').join(' ')};
+const sayRwy=r=>dig(r.replace(/[LRC]$/,''))+({L:' left',R:' right',C:' center'}[r.slice(-1)]||'');
+let lastCs='';
+function atcLine(ap,cs){
+ const c=ap.call,v=sayCs(cs),fl=Math.round(rnd(18,37))*10,h=String(pick([90,180,270,310,40])).padStart(3,'0'),sp=pick([180,210,230]);
  return pick([
-  `${cs}, ${c}, runway ${ap.land}, wind 240 at 9, cleared to land.`,
-  `${c}, ${cs}, holding short runway ${ap.dep}, ready.`,
-  `${cs}, climb and maintain flight level ${fl}.`,
-  `${cs}, contact departure, good day.`,
-  `${cs}, descend and maintain 4,000, reduce speed 210.`,
-  `${cs}, traffic two o'clock, eight miles, opposite direction.`,
-  `${cs}, turn left heading 270, vectors for the approach.`
+  [`${cs}, ${c}, runway ${ap.land}, wind 240 at 9, cleared to land.`,`${v}, ${c}, runway ${sayRwy(ap.land)}, wind ${dig(240)} at ${dig(9)}, cleared to land.`],
+  [`${cs}, runway ${ap.dep}, cleared for takeoff.`,`${v}, runway ${sayRwy(ap.dep)}, cleared for takeoff.`],
+  [`${cs}, climb and maintain flight level ${fl}.`,`${v}, climb and maintain flight level ${dig(fl)}.`],
+  [`${cs}, contact departure, good day.`,`${v}, contact departure, good day.`],
+  [`${cs}, descend and maintain 4,000, reduce speed ${sp}.`,`${v}, descend and maintain 4 thousand, reduce speed ${dig(sp)}.`],
+  [`${cs}, traffic 2 o'clock, 8 miles, opposite direction.`,`${v}, traffic, 2 o'clock, 8 miles, opposite direction.`],
+  [`${cs}, turn left heading ${h}, vectors ILS ${ap.land}.`,`${v}, turn left heading ${dig(h)}, vectors I L S runway ${sayRwy(ap.land)}.`]
  ]);
 }
-E.onTx=(kind,low)=>{
- const lamp=$('#rxLamp');lamp.classList.add('on');setTimeout(()=>lamp.classList.toggle('on',E.streamActive),2200);
+function pilotLine(cs){const r=pick(['Wilco','Roger','Looking for the traffic','Good day','Request higher when able']);return [`${r}, ${cs}.`,`${r}, ${sayCs(cs)}.`]}
+E.getLine=low=>{if(low||!lastCs){lastCs=R.ac.length?pick(R.ac).cs:'DAL412';return atcLine(S.ap,lastCs)}return pilotLine(lastCs)};
+E.onTx=(kind,low,text)=>{
+ const lamp=$('#rxLamp');lamp.classList.add('on');setTimeout(()=>lamp.classList.toggle('on',E.streamActive),2600);
  if(kind==='ident'){log('IDENT',`${S.ap.id}  ${[...S.ap.id].map(ch=>MORSE[ch]).join('  ')}  (1020 Hz)`,'id');return}
- const cs=R.ac.length?pick(R.ac).cs:'N123AB';
- log(low?'ATC':'ACFT',low?phrase(S.ap,cs):`${S.ap.call}, ${cs}, ${pick(['wilco','roger','with you, flight level 240','request higher','copy the traffic'])}.`);
+ log(low?'ATC':'ACFT',text||'(unreadable)');
 };
+if(window.speechSynthesis){speechSynthesis.getVoices();speechSynthesis.addEventListener&&speechSynthesis.addEventListener('voiceschanged',()=>{})}
+$('#fileBtn').addEventListener('click',()=>$('#file').click());
+$('#file').addEventListener('change',async e=>{
+ const f=e.target.files[0];if(!f)return;
+ if(E.blobUrl)URL.revokeObjectURL(E.blobUrl);E.blobUrl=URL.createObjectURL(f);
+ setStat('LOADING '+f.name,'warn');if(!E.running)await power(true);
+ try{await E.tune(E.blobUrl,true);setStat(`RX FILE (LOOP) · ${S.bandpass?'COCKPIT EQ ON':'EQ BYPASSED'} · ${f.name}`);log('SYS','Recording loaded: '+f.name);renderFreqsLamp()}
+ catch(err){setStat("Couldn't play that file. Try an MP3, WAV or AAC.",'err')}
+ e.target.value='';
+});
 
 /* ================= Radar ================= */
 const R={cv:$('#radar'),ac:[],period:4,range:40,prev:0,src:'sim',timer:null};
@@ -577,7 +616,7 @@ function seedTraffic(){
 function selectAirport(){
  const ap=S.ap;
  $('#apInfo').innerHTML=`<b>${ap.id}</b> ${Math.abs(ap.lat).toFixed(4)}${ap.lat>=0?'N':'S'} ${Math.abs(ap.lon).toFixed(4)}${ap.lon>=0?'E':'W'}`;
- $('#apName').textContent=ap.name;$('#tFreq').textContent=ap.freq;
+ $('#apName').textContent=ap.name;$('#tFreq').textContent=ap.freq;clockLabels();clocks();
  if($('#opensky').checked)fetchSky();else seedTraffic();
  renderStatus();
 }
@@ -593,29 +632,29 @@ function updateTraffic(dt){
   while(R.ac.length<10)R.ac.push(spawn(pick(['arr','dep','ovf'])));
  }
 }
+// Live traffic: adsb.lol first (free, no key, ADSBx v2 format), OpenSky as backup, simulation as last resort.
+const SOURCES=[
+ {name:'ADSB.LOL',url:ap=>`https://api.adsb.lol/v2/lat/${ap.lat}/lon/${ap.lon}/dist/${R.range}`,
+  parse:j=>(j.ac||[]).filter(a=>a.lat!=null&&a.lon!=null&&a.alt_baro!=='ground').map(a=>({id:a.hex,cs:String(a.flight||'').trim()||String(a.hex||'').toUpperCase(),lat:a.lat,lon:a.lon,alt:+a.alt_baro||+a.alt_geom||0,kt:+a.gs||0,hdg:+(a.track??a.true_heading??0),vs:+(a.baro_rate??a.geom_rate??0)}))},
+ {name:'OPENSKY',url:ap=>{const dLat=R.range/60,dLon=dLat/Math.cos(ap.lat*D);return `https://opensky-network.org/api/states/all?lamin=${(ap.lat-dLat).toFixed(3)}&lomin=${(ap.lon-dLon).toFixed(3)}&lamax=${(ap.lat+dLat).toFixed(3)}&lomax=${(ap.lon+dLon).toFixed(3)}`},
+  parse:j=>(j.states||[]).filter(s=>s[5]!=null&&s[6]!=null&&!s[8]).map(s=>({id:s[0],cs:String(s[1]||'').trim()||String(s[0]).toUpperCase(),lat:s[6],lon:s[5],alt:(s[7]??s[13]??0)*3.28084,kt:(s[9]||0)*1.94384,hdg:s[10]||0,vs:(s[11]||0)*196.85}))}
+];
+async function getJSON(url){const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);try{const r=await fetch(url,{signal:ctl.signal});if(r.status===429)throw new Error('rate-limited');if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(to)}}
+function setTraffic(pre,bold,post){const el=$('#trafficSrc'),b=document.createElement('b');b.textContent=bold;el.textContent=pre;el.append(b,post||'')}
 async function fetchSky(){
- const ap=S.ap,dLat=R.range/60,dLon=dLat/Math.cos(ap.lat*D);
- const url=`https://opensky-network.org/api/states/all?lamin=${(ap.lat-dLat).toFixed(3)}&lomin=${(ap.lon-dLon).toFixed(3)}&lamax=${(ap.lat+dLat).toFixed(3)}&lomax=${(ap.lon+dLon).toFixed(3)}`;
- const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
- try{
-  const r=await fetch(url,{signal:ctl.signal});
-  if(r.status===429)throw new Error('rate-limited');if(!r.ok)throw new Error('HTTP '+r.status);
-  const j=await r.json();if(S.ap!==ap||!$('#opensky').checked)return;
-  const old=new Map(R.ac.filter(a=>a.id).map(a=>[a.id,a]));
-  R.ac=(j.states||[]).filter(s=>s[5]!=null&&s[6]!=null&&!s[8]).map(s=>{
-   const a=old.get(s[0])||{id:s[0],trail:[],paint:null,paintT:-1e9};
-   a.kind='live';a.cs=String(s[1]||'').trim()||String(s[0]).toUpperCase();
-   a.x=(s[5]-ap.lon)*60*Math.cos(ap.lat*D);a.y=(s[6]-ap.lat)*60;
-   a.alt=(s[7]??s[13]??0)*3.28084;a.kt=(s[9]||0)*1.94384;a.hdg=s[10]||0;a.vs=(s[11]||0)*196.85;return a;
-  });
-  R.src='live';$('#trafficSrc').innerHTML=`LIVE ADS-B · OPENSKY · <b>${R.ac.length} TGT</b> · ${utc()}Z`;
- }catch(e){
-  const why=e.name==='AbortError'?'timeout':e instanceof TypeError?'network/CORS blocked':e.message;
-  if(R.src!=='sim'||!R.ac.length)seedTraffic();
-  const el=$('#trafficSrc');el.textContent=`OPENSKY UNAVAILABLE (${why}) · SIM TRAFFIC · `;const bb=document.createElement('b');bb.textContent=R.ac.length+' TGT';el.append(bb);
- }finally{clearTimeout(to)}
+ const ap=S.ap,errs=[];
+ for(const src of SOURCES){
+  try{
+   const j=await getJSON(src.url(ap));if(S.ap!==ap||!$('#opensky').checked)return;
+   const old=new Map(R.ac.filter(a=>a.id).map(a=>[a.id,a]));
+   R.ac=src.parse(j).map(p=>{const a=old.get(p.id)||{id:p.id,trail:[],paint:null,paintT:-1e9};return Object.assign(a,{kind:'live',cs:p.cs,x:(p.lon-ap.lon)*60*Math.cos(ap.lat*D),y:(p.lat-ap.lat)*60,alt:p.alt,kt:p.kt,hdg:p.hdg,vs:p.vs})});
+   R.src='live';setTraffic(`LIVE ADS-B · ${src.name} · `,`${R.ac.length} TGT`,` · ${utc()}Z`);return;
+  }catch(e){errs.push(`${src.name} ${e.name==='AbortError'?'timeout':e instanceof TypeError?'blocked':e.message}`)}
+ }
+ if(R.src!=='sim'||!R.ac.length)seedTraffic();
+ setTraffic(`LIVE UNAVAILABLE (${errs.join(', ')}) · SIM TRAFFIC · `,`${R.ac.length} TGT`);
 }
-$('#opensky').addEventListener('change',e=>{clearInterval(R.timer);if(e.target.checked){$('#trafficSrc').textContent='CONTACTING OPENSKY…';fetchSky();R.timer=setInterval(fetchSky,15000)}else seedTraffic()});
+$('#opensky').addEventListener('change',e=>{clearInterval(R.timer);if(e.target.checked){$('#trafficSrc').textContent='CONTACTING ADS-B NETWORK…';fetchSky();R.timer=setInterval(fetchSky,15000)}else seedTraffic()});
 
 function fit(cv){const r=cv.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}return {w:r.width,h:r.height,d}}
 const crossed=(p,c,b)=>c>=p?(b>p&&b<=c):(b>p||b<=c);
@@ -693,7 +732,13 @@ addEventListener('keydown',e=>{
 });
 $('#power').addEventListener('keydown',e=>{if(e.code==='Space')e.preventDefault()});
 
-setInterval(()=>{$('#utc').textContent=utc()},1000);$('#utc').textContent=utc();
+const tzFmt={},hms=tz=>(tzFmt[tz]||(tzFmt[tz]=new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}))).format(new Date());
+const TZN={'Asia/Kolkata':'IST','Asia/Calcutta':'IST','Asia/Tokyo':'JST','Asia/Dubai':'GST','Asia/Singapore':'SGT','Asia/Hong_Kong':'HKT'};
+const tzAbbr=tz=>{if(TZN[tz])return TZN[tz];try{return new Intl.DateTimeFormat(tz.startsWith('Europe/London')?'en-GB':'en-US',{timeZone:tz,timeZoneName:'short'}).formatToParts(new Date()).find(p=>p.type==='timeZoneName').value}catch(e){return ''}};
+const myTz=Intl.DateTimeFormat().resolvedOptions().timeZone;
+function clocks(){$('#cUtc').textContent=utc();$('#cLoc').textContent=hms(myTz);$('#cApt').textContent=hms(S.ap.tz)}
+function clockLabels(){$('#lLoc').textContent='LCL · '+tzAbbr(myTz);$('#lApt').textContent=S.ap.id+' · '+tzAbbr(S.ap.tz)}
+setInterval(clocks,1000);
 if(S.urls[S.ap.id])$('#url').value=S.urls[S.ap.id];
 selectAirport();renderStatus();requestAnimationFrame(frame);
 }
