@@ -3,17 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VHF &amp; Rain — Lo-Fi Aviation Ambience Mixer</title>
-<meta name="claude:search" content="A lo-fi aviation ambience mixer and live flight-tracking console. Procedural rain, thunder, cabin hum and VHF radio with spoken simulated ATC; an Overhead tab showing live aircraft above any city on a dark map with radar sweep; and an Airport tab with live traffic, arrivals and departures boards, frequencies and ATC that talks to the real flights. Looks like a dark ATC radar room with amber and green telemetry.">
+<title>VHF Radar</title>
+<meta name="claude:search" content="VHF Radar: a dark ATC-style console with a procedural rain, thunder, cabin hum and VHF radio mixer, a live map of aircraft above any city, and airport views with arrivals, departures, frequencies and simulated ATC that talks to the real flights. Amber and green radar telemetry on obsidian.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Share+Tech+Mono&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <style>
-/* VOICE: calm night-shift console, terse telemetry, nothing shouts except the sweep.
-   IDEA: an ATC radar room console where the mixer is part of the avionics stack.
-   PICTURE: a live sweeping approach scope with tagged traffic, plus a phosphor oscilloscope.
-   COLOUR and TYPE: obsidian #0B0E14, phosphor amber #FFB000, radar green #00FF66; Share Tech Mono readouts, JetBrains Mono labels.
-   LAYOUT: scope + oscilloscope left, mixer + VHF deck right; stacks scope-first below 900px. */
 :root{color-scheme:dark;--bg:#0B0E14;--p1:#111721;--p2:#0C1118;--line:#1D2632;--amber:#FFB000;--amber-d:#6E4C00;--green:#00FF66;--green-d:#0B4D2A;--ink:#C7D1DB;--dim:#7B8796;--red:#FF5A47}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
@@ -46,7 +41,7 @@ button[aria-pressed=true]{color:var(--bg);background:var(--amber);border-color:v
 @media(max-width:600px){.top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.clk b{font-size:20px}.ctl{grid-column:1/-1;justify-content:space-between}}
 </style>
 <header class="top">
-  <h1 class="sr">VHF &amp; Rain: lo-fi aviation ambience mixer</h1>
+  <h1 class="sr">VHF Radar</h1>
   <div class="clk"><small>UTC</small><b id="cUtc">--:--:--</b></div>
   <div class="clk"><small id="lLoc">LOCAL</small><b id="cLoc">--:--:--</b></div>
   <div class="clk"><small id="lApt">KJFK</small><b id="cApt" class="amb">--:--:--</b></div>
@@ -100,7 +95,7 @@ button[aria-pressed=true]{color:var(--bg);background:var(--amber);border-color:v
     <div class="pf"><span id="trafficSrc">SIM TRAFFIC</span><span>RNG <b>40 NM</b></span><span>SWEEP <b>4.0 S</b></span><span id="apName"></span></div>
   </section>
   <section class="panel" id="pOsc" aria-labelledby="hOsc">
-    <div class="ph"><h2 id="hOsc">SIGNAL OSCILLOSCOPE</h2><span class="meta" id="oscInfo">NO SIGNAL</span></div>
+    <div class="ph"><h2 id="hOsc">OSCILLOSCOPE</h2><span class="meta" id="oscInfo">NO SIGNAL</span></div>
     <div class="fig osc"><canvas id="osc" role="img" aria-label="Live waveform of the mixed audio output"></canvas></div>
   </section>
 </div>
@@ -133,9 +128,9 @@ kbd{font:12px "Share Tech Mono",monospace;padding:1px 6px;border-radius:4px;bord
 @media(max-width:520px){.strips{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
   <section class="panel" id="pMix" aria-labelledby="hMix">
-    <div class="ph"><h2 id="hMix">AMBIENCE MIXER</h2><span class="meta">100% procedural · no audio files</span></div>
+    <div class="ph"><h2 id="hMix">AMBIENCE MIXER</h2></div>
     <div class="strips" id="strips"></div>
-    <div class="mrow"><button id="thunderNow">⚡ Roll thunder</button><span class="hint">Drag, scroll or use arrow keys on a knob. Double-click resets it.</span></div>
+    <div class="mrow"><button id="thunderNow">⚡ Roll thunder</button></div>
   </section>
 
 <style>
@@ -165,21 +160,21 @@ kbd{font:12px "Share Tech Mono",monospace;padding:1px 6px;border-radius:4px;bord
     <div class="ph"><h2 id="hRadio">VHF COMM DECK</h2><span class="meta"><span class="lamp" id="rxLamp"></span>RX</span></div>
     <div class="freqs" id="freqs" role="group" aria-label="Airport frequency presets"></div>
     <form class="sf" id="sf">
-      <label for="url" class="hint" style="flex-basis:100%">Bring your own stream: paste a direct Icecast / Shoutcast / MP3 / AAC URL</label>
-      <input id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://example.com:8000/stream.mp3">
+      <label for="url" class="sr">Stream URL</label>
+      <input id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Stream URL (Icecast, Shoutcast, MP3, AAC)">
       <button type="submit">TUNE</button>
-      <button type="button" id="attach" title="Save this URL on the selected frequency card">ATTACH TO FREQ</button>
-      <button type="button" id="fileBtn" title="Play a local recording through the cockpit EQ">LOAD FILE</button><input type="file" id="file" accept="audio/*" hidden>
+      <button type="button" id="attach" title="Save URL to this frequency">ATTACH TO FREQ</button>
+      <button type="button" id="fileBtn" title="Play an audio file">LOAD FILE</button><input type="file" id="file" accept="audio/*" hidden>
       <button type="button" id="eject">EJECT</button>
-      <button type="button" id="help" aria-haspopup="dialog" title="How to add streams">?</button>
+      <button type="button" id="help" aria-haspopup="dialog" title="Help">?</button>
     </form>
     <div class="tg">
       <label class="sw"><input type="checkbox" id="chatter"> Simulated VHF chatter</label>
       <label class="sw"><input type="checkbox" id="bandpass"> Radio bandpass filter</label>
     </div>
     <p class="stat" id="stat" aria-live="polite">NO EXTERNAL STREAM · SIM CHATTER ON STANDBY</p>
-    <div class="rxh"><span>RX LOG</span><span>Simulated phraseology, spoken by your browser’s voice. Not real traffic.</span></div>
-    <ol class="rx" id="rx" aria-live="off"><li><time>--:--:--</time><em>SYS</em><span>Press ENGAGE (or Space) to power up the console.</span></li></ol>
+    <div class="rxh"><span>RX LOG</span><span>SIMULATED</span></div>
+    <ol class="rx" id="rx" aria-live="off"><li><time>--:--:--</time><em>SYS</em><span>Press ENGAGE or Space.</span></li></ol>
   </section>
 </div>
 </main>
@@ -234,7 +229,7 @@ kbd{font:12px "Share Tech Mono",monospace;padding:1px 6px;border-radius:4px;bord
     <div class="ph"><h2 id="hOver">OVERHEAD</h2><span class="meta" id="ovMeta"></span></div>
     <form class="pick" id="ovForm">
       <label class="sr" for="cityIn">City</label>
-      <input id="cityIn" list="dlCity" placeholder="Search 560+ cities" autocomplete="off" spellcheck="false">
+      <input id="cityIn" list="dlCity" placeholder="Search cities" autocomplete="off" spellcheck="false">
       <button type="button" id="geo">MY LOCATION</button>
     </form>
     <div class="tg">
@@ -250,10 +245,10 @@ kbd{font:12px "Share Tech Mono",monospace;padding:1px 6px;border-radius:4px;bord
   <div class="mapbox" id="map-ap" role="region" aria-label="Map of traffic around the selected airport"></div>
   <div class="panel">
     <div class="ph"><h2 id="hAir">AIRPORT</h2><span class="meta" id="apMeta"></span></div>
-    <form class="pick" id="apForm"><label class="sr" for="apIn">Airport</label><input id="apIn" list="dlAp" placeholder="Search 1,100+ airports: ICAO, IATA or name" autocomplete="off" spellcheck="false"></form>
+    <form class="pick" id="apForm"><label class="sr" for="apIn">Airport</label><input id="apIn" list="dlAp" placeholder="Search airports (ICAO, IATA, name)" autocomplete="off" spellcheck="false"></form>
     <p class="aptitle" id="apTitle"></p>
     <div class="pos-row" id="apPos" role="group" aria-label="Radio position the simulated ATC uses"></div>
-    <a class="ext" id="liveatc" href="https://www.liveatc.net" target="_blank" rel="noopener">Listen to the real frequency on LiveATC ↗</a>
+    <a class="ext" id="liveatc" href="https://www.liveatc.net" target="_blank" rel="noopener">LiveATC ↗</a>
     <p class="stat" id="apStat" aria-live="polite">Loading…</p>
     <div class="brow">
       <div class="seg" id="segDir"><button type="button" data-d="arr" aria-pressed="true">ARRIVALS</button><button type="button" data-d="dep" aria-pressed="false">DEPARTURES</button></div>
@@ -269,21 +264,20 @@ kbd{font:12px "Share Tech Mono",monospace;padding:1px 6px;border-radius:4px;bord
   <p class="hint" id="cdAir"></p>
   <p class="route" id="cdRoute"></p>
   <img id="cdImg" alt="Photo of this aircraft" hidden>
-  <small class="hint" id="cdCr" hidden>Photo: airport-data.com via adsbdb</small>
+  <small class="hint" id="cdCr" hidden>Photo: airport-data.com</small>
   <dl id="cdRows"></dl>
 </aside>
 <dialog id="pxDlg" aria-labelledby="pxT">
   <h2 id="pxT">Live data proxy</h2>
-  <p>The free flight-data services don't send the headers browsers require, so a web page can't read them directly. A tiny Cloudflare Worker that you own passes the requests through and adds those headers. It's free and needs no API key.</p>
-  <h3>Set it up (about 2 minutes)</h3>
+  <p>Flight-data services block direct browser requests, so live data goes through a free Cloudflare Worker.</p>
   <ol>
-    <li>Sign up free at <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com</a>.</li>
-    <li>Open <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Create Worker</b>, name it <code>vhf-rain-proxy</code> and click <b>Deploy</b>.</li>
-    <li>Click <b>Edit code</b>, replace everything with <a href="https://github.com/monishram2508/vhf-rain/blob/main/proxy/worker.js" target="_blank" rel="noopener">proxy/worker.js</a> from the repo, then click <b>Deploy</b>.</li>
-    <li>Copy the Worker's address (it ends in <code>.workers.dev</code>) and paste it here.</li>
+    <li>Sign up at <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com</a>.</li>
+    <li><b>Workers &amp; Pages → Create → Create Worker</b>, then <b>Deploy</b>.</li>
+    <li><b>Edit code</b>, paste <a href="https://github.com/monishram2508/vhf-radar/blob/main/proxy/worker.js" target="_blank" rel="noopener">proxy/worker.js</a>, <b>Deploy</b>.</li>
+    <li>Paste the <code>.workers.dev</code> address below.</li>
   </ol>
-  <form id="pxForm" class="pick"><label class="sr" for="pxIn">Proxy address</label><input id="pxIn" type="url" autocomplete="off" spellcheck="false" placeholder="https://vhf-rain-proxy.yourname.workers.dev"><button type="submit">SAVE</button></form>
-  <p class="hint">Saved in this browser only. Save it empty to remove it.</p>
+  <form id="pxForm" class="pick"><label class="sr" for="pxIn">Proxy address</label><input id="pxIn" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-worker.workers.dev"><button type="submit">SAVE</button></form>
+  <p class="hint">Stored in this browser. Save empty to use the default.</p>
   <form method="dialog" style="margin-top:12px;text-align:right"><button>CLOSE</button></form>
 </dialog>
 <datalist id="dlAp"></datalist><datalist id="dlCity"></datalist>
@@ -292,6 +286,7 @@ kbd{font:12px "Share Tech Mono",monospace;padding:1px 6px;border-radius:4px;bord
 .foot{display:flex;flex-wrap:wrap;gap:8px 22px;padding:6px max(2vw,14px) 26px;max-width:1500px;margin:0 auto;font-size:13px;color:var(--dim)}
 .foot span{display:inline-flex;gap:6px;align-items:center}
 .foot .attr{display:block;overflow-wrap:anywhere}
+.foot a{color:var(--green)}
 dialog{max-width:min(640px,92vw);background:#0e131b;color:var(--ink);border:1px solid var(--amber-d);border-radius:10px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.7)}
 dialog::backdrop{background:rgba(3,5,8,.75)}
 dialog h2{font:400 26px "Share Tech Mono",monospace;color:var(--amber);margin-bottom:10px}
@@ -305,31 +300,22 @@ dialog pre{background:#06090d;border:1px solid #1d2632;border-radius:6px;padding
   <span><kbd>Space</kbd> play / pause</span>
   <span><kbd>M</kbd> mute all</span>
   <span><kbd>1</kbd>–<kbd>4</kbd> toggle layers</span>
-  <span>Open source · MIT · Web Audio + Canvas</span>
-  <span><button type="button" id="pxOpen">LIVE DATA PROXY</button></span>
-  <span class="attr">Live traffic: <a href="https://airplanes.live" style="color:var(--green)">airplanes.live</a> · <a href="https://adsb.fi" style="color:var(--green)">adsb.fi</a> · <a href="https://adsb.lol" style="color:var(--green)">adsb.lol</a> (ODbL) · <a href="https://opensky-network.org" style="color:var(--green)">OpenSky Network</a> · routes: adsb.lol · aircraft: <a href="https://www.adsbdb.com" style="color:var(--green)">adsbdb</a> · airports: <a href="https://ourairports.com" style="color:var(--green)">OurAirports</a> · cities: <a href="https://www.geonames.org" style="color:var(--green)">GeoNames</a> (CC BY 4.0)</span>
+  <span><button type="button" id="pxOpen">PROXY</button></span>
+  <span class="attr">Data: <a href="https://adsb.lol">adsb.lol</a> (ODbL) · <a href="https://airplanes.live">airplanes.live</a> · <a href="https://adsb.fi">adsb.fi</a> · <a href="https://opensky-network.org">OpenSky</a> · <a href="https://www.adsbdb.com">adsbdb</a> · <a href="https://ourairports.com">OurAirports</a> · <a href="https://www.geonames.org">GeoNames</a> (CC BY)</span>
 </footer>
 
 <dialog id="dlg" aria-labelledby="dlgT">
-  <h2 id="dlgT">Adding a live stream</h2>
-  <p>The deck plays any <b>direct audio URL</b>: the address of the audio itself, not the web page that has a player on it.</p>
-  <h3>Finding the URL</h3>
+  <h2 id="dlgT">Streams</h2>
   <ul>
-    <li>Icecast / Shoutcast mounts look like <code>https://host:8000/stream</code> or end in <code>.mp3</code> / <code>.aac</code>.</li>
-    <li>Got a <code>.pls</code> or <code>.m3u</code> playlist? Open it in a text editor and copy the <code>http…</code> line inside.</li>
-    <li>Click <b>ATTACH TO FREQ</b> to save the URL on the selected airport card. It reloads next visit.</li>
-    <li>Only use streams you're allowed to listen to, and check each provider's terms.</li>
-    <li>Have an ATC recording (MP3/WAV)? <b>LOAD FILE</b> loops it through the full cockpit EQ, offline, with no CORS issues.</li>
+    <li>Paste a direct audio URL: an Icecast/Shoutcast mount, <code>.mp3</code> or <code>.aac</code>. For a <code>.pls</code>/<code>.m3u</code> playlist, use the <code>http…</code> line inside it.</li>
+    <li><b>ATTACH TO FREQ</b> saves the URL on the selected airport.</li>
+    <li><b>LOAD FILE</b> loops a local recording through the cockpit EQ.</li>
   </ul>
-  <h3>If the browser blocks it</h3>
+  <h3>If it won't play</h3>
   <ul>
-    <li><b>CORS:</b> to run audio through the bandpass EQ and oscilloscope, the stream server must send CORS headers. Without them the deck falls back to playing the stream directly, unfiltered.</li>
-    <li><b>Mixed content:</b> an <code>http://</code> stream won't play on an <code>https://</code> page. Run the app locally over http instead.</li>
-    <li><b>Hosted previews</b> (like this one inside Claude) block outside audio entirely. Download the files and run them locally.</li>
+    <li>Servers without CORS headers play unfiltered, without the EQ or scope.</li>
+    <li><code>http://</code> streams don't play on <code>https://</code> pages.</li>
   </ul>
-  <h3>Local CORS proxy (one command)</h3>
-<pre>npx local-cors-proxy --proxyUrl http://stream.example.com:8000
-# then tune: http://localhost:8010/proxy/stream</pre>
   <form method="dialog" style="margin-top:16px;text-align:right"><button>CLOSE</button></form>
 </dialog>
 
@@ -662,7 +648,7 @@ $('#freqs').addEventListener('click',e=>{
 });
 async function tune(url){
  if(!/^https?:\/\//i.test(url)){setStat('Enter a full http:// or https:// stream URL.','err');return}
- if(location.protocol==='https:'&&/^http:/i.test(url))setStat('HTTP stream on an HTTPS page: the browser may block it (mixed content). Trying…','warn');
+ if(location.protocol==='https:'&&/^http:/i.test(url))setStat('HTTP stream on an HTTPS page may be blocked. Trying…','warn');
  else setStat('TUNING… '+url,'warn');
  if(!E.running)await power(true);
  try{
@@ -952,7 +938,7 @@ function initMap(id){
  const box=$('#map-'+id),v={id,box,center:null,range:25,list:[],sel:'',src:'',err:'',prev:0,apd:null,at:0};
  MV[id]=v;
  // shortcut: no fallback scope without Leaflet; the live data needs a connection anyway
- if(!window.L){box.classList.add('nomap');box.textContent='The map library could not load. Check your connection and reload.';return v}
+ if(!window.L){box.classList.add('nomap');box.textContent='Map failed to load.';return v}
  v.map=L.map(box,{worldCopyJump:true,zoomSnap:.5});
  // CARTO now needs a key; OpenStreetMap's own tiles don't, and a CSS filter turns them night-mode.
  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'darktiles',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(v.map);
@@ -1036,8 +1022,8 @@ function emptyEl(txt){const li=document.createElement('li');li.className='empty'
 function statusLine(el,v){
  if(v.err&&!v.list.length){
   el.className='stat err';
-  if(v.blocked&&!proxyBase()){el.textContent="Your browser blocked the flight-data services: they don't allow web pages to call them directly. A free proxy you own fixes it (about 2 minutes). ";const b=document.createElement('button');b.type='button';b.textContent='SET UP PROXY';b.addEventListener('click',openProxy);el.append(b)}
-  else el.textContent=`LIVE UNAVAILABLE (${v.err})${v.blocked?' · check the proxy URL':''}`;
+  if(v.blocked&&!proxyBase()){el.textContent='Blocked by the browser. Live data needs the proxy. ';const b=document.createElement('button');b.type='button';b.textContent='SET UP PROXY';b.addEventListener('click',openProxy);el.append(b)}
+  else el.textContent=`LIVE UNAVAILABLE (${v.err})${v.blocked?' · check the proxy':''}`;
  }
  else if(v.src){el.textContent=`LIVE · ${v.src} · ${v.list.length} aircraft within ${v.range} NM · ${utc()}Z`;el.className='stat'}
  else{el.textContent='CONTACTING ADS-B NETWORK…';el.className='stat warn'}
@@ -1109,7 +1095,7 @@ function classify(x,a){
 function renderPos(a){
  const box=$('#apPos');box.textContent='';
  const ks=['TWR','GND','APP','DEP'].filter(k=>a.f&&a.f[k]);
- if(!ks.length){box.textContent='No published frequencies for this airport in the open data.';return}
+ if(!ks.length){box.textContent='No frequencies on file.';return}
  for(const k of ks){const b=document.createElement('button');b.type='button';b.className='pos';b.dataset.k=k;b.setAttribute('aria-pressed',S.ap.id===a.i&&S.ap.unit===k);const s=document.createElement('b'),f=document.createElement('span');s.textContent=k;f.textContent=a.f[k][0];b.append(s,f);box.append(b)}
 }
 function renderAirport(fromPoll){
@@ -1120,10 +1106,10 @@ function renderAirport(fromPoll){
 }
 function renderLiveBoard(v,a){
  const all=v.list.map(x=>Object.assign({x},classify(x,a))),rows=all.filter(o=>o.k===B.dir),gnd=all.filter(o=>o.k==='gnd').length;
- $('#boardNote').textContent=`From live radar within ${v.range} NM · ${all.filter(o=>o.k==='arr').length} inbound · ${all.filter(o=>o.k==='dep').length} outbound · ${gnd} other on ground. Routes from adsb.lol; flights without one are classed by how they're moving.`;
+ $('#boardNote').textContent=`${all.filter(o=>o.k==='arr').length} inbound · ${all.filter(o=>o.k==='dep').length} outbound · ${gnd} on ground`;
  if(B.dir==='arr')rows.sort((p,q)=>(p.ph==='LANDED'?-1:p.eta??999)-(q.ph==='LANDED'?-1:q.eta??999));else rows.sort((p,q)=>p.dn-q.dn);
  const ol=document.createElement('ol');ol.className='alist';
- if(!rows.length)ol.append(emptyEl(v.src?`No ${B.dir==='arr'?'arrivals':'departures'} in the air near ${a.i} right now.`:'Waiting for live data…'));
+ if(!rows.length)ol.append(emptyEl(v.src?`No ${B.dir==='arr'?'arrivals':'departures'} right now.`:'Waiting for live data…'));
  for(const o of rows.slice(0,40)){const r=rt(o.x),other=r?(B.dir==='arr'?r.from:r.to):null;
   ol.append(rowEl(v,o.x,csOf(o.x),[other?`${B.dir==='arr'?'from':'to'} ${apCode(other)} ${apCity(other)}`:'route unknown',typeName(o.x)].filter(Boolean).join(' · '),[o.x.gnd?'GND':altTxt(o.x.alt),o.eta!=null&&o.ph!=='FINAL'?`${o.eta} MIN`:o.ph]))}
  const box=$('#board');box.textContent='';box.append(ol);
@@ -1158,8 +1144,8 @@ async function loadFids(icao,force){
 async function renderSched(a,force){
  const box=$('#board');
  if(!lsGet(FKEY)){
-  $('#boardNote').textContent='Real airline schedules (times, gates, status) need your own free AeroDataBox key.';
-  box.innerHTML=`<form class="pick" id="keyForm"><label class="sr" for="keyIn">AeroDataBox key</label><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your RapidAPI key for AeroDataBox"><button type="submit">SAVE KEY</button></form><p class="hint">Get one free at <a class="ext" href="https://aerodatabox.com" target="_blank" rel="noopener">aerodatabox.com</a> (it runs through RapidAPI; subscribe to the free Basic plan). The key is stored only in this browser, never in the code or the repo. Each board refresh uses about 2 of your monthly units, and boards are cached for 15 minutes.</p>`;
+  $('#boardNote').textContent='Schedules need a free AeroDataBox key.';
+  box.innerHTML=`<form class="pick" id="keyForm"><label class="sr" for="keyIn">AeroDataBox key</label><input id="keyIn" type="password" autocomplete="off" placeholder="Paste your RapidAPI key for AeroDataBox"><button type="submit">SAVE KEY</button></form><p class="hint">Get one at <a class="ext" href="https://rapidapi.com/aedbx-aedbx/api/aerodatabox" target="_blank" rel="noopener">RapidAPI</a> (Basic plan, free). Stored in this browser only. About 2 units per refresh.</p>`;
   $('#keyForm').addEventListener('submit',e=>{e.preventDefault();const k=$('#keyIn').value.trim();if(k){lsSet(FKEY,k);renderSched(a,true)}});
   return;
  }
@@ -1167,17 +1153,17 @@ async function renderSched(a,force){
  try{
   const o=await loadFids(a.i,force);if(!MV.ap||MV.ap.apd!==a||B.src!=='sched')return;
   const rows=o[B.dir],ol=document.createElement('ol');ol.className='alist';
-  $('#boardNote').textContent=`AeroDataBox · ${a.i} · next 12 h · updated ${Math.round((Date.now()-o.t)/60000)} min ago. Times are local.`;
+  $('#boardNote').textContent=`Next 12 h · local times · updated ${Math.round((Date.now()-o.t)/60000)} min ago`;
   if(!rows.length)ol.append(emptyEl('No scheduled flights returned for this window.'));
   for(const f of rows.slice(0,60)){const late=f.rev&&f.rev!==f.sch;ol.append(rowEl(MV.ap,null,f.no||'—',[f.place&&`${B.dir==='arr'?'from':'to'} ${f.place}${f.code?' ('+f.code+')':''}`,f.air,f.gate&&`gate ${f.gate}`,f.term&&`T${f.term}`].filter(Boolean).join(' · '),[late?`${f.sch}→${f.rev}`:f.sch,f.st.toUpperCase()||'—'],/cancel/i.test(f.st)?'CANCELLED':/delay/i.test(f.st)||late?'LATE':''))}
   box.textContent='';box.append(ol);
   const ctl=document.createElement('div');ctl.className='mrow';ctl.innerHTML='<button type="button" id="fRef">REFRESH</button><button type="button" id="fForget">FORGET KEY</button>';box.append(ctl);
   $('#fRef').addEventListener('click',()=>renderSched(a,true));$('#fForget').addEventListener('click',()=>{lsSet(FKEY,null);renderSched(a)});
  }catch(e){
-  const said=e.msg?` RapidAPI says: "${e.msg}"`:'';
-  $('#boardNote').textContent=(e.status===403&&/subscri/i.test(e.msg||'')?"Your key works, but it isn't subscribed to AeroDataBox yet. On RapidAPI, open AeroDataBox → Pricing and subscribe to Basic (free).":
-   e.status===401||e.status===403?'AeroDataBox rejected the key. Check you copied the X-RapidAPI-Key value.':
-   e.status===429?(/month|quota/i.test(e.msg||'')?'Your AeroDataBox monthly units are used up. Live boards still work.':'AeroDataBox said "too many requests" twice in a row. The free plan allows 1 request per second; wait a few seconds and try again.'):
+  const said=e.msg?` (${e.msg})`:'';
+  $('#boardNote').textContent=(e.status===403&&/subscri/i.test(e.msg||'')?'Not subscribed yet: on RapidAPI open AeroDataBox → Pricing → Basic (free).':
+   e.status===401||e.status===403?'Key rejected. Copy the X-RapidAPI-Key value again.':
+   e.status===429?(/month|quota/i.test(e.msg||'')?'Monthly units used up.':'Too many requests (free plan: 1 per second). Try again in a few seconds.'):
    `Couldn't load the schedule (${why(e)}).`)+said;
   box.innerHTML='<div class="mrow"><button type="button" id="fRetry">TRY AGAIN</button><button type="button" id="fForget">FORGET KEY</button></div>';
   $('#fRetry').addEventListener('click',()=>renderSched(a,true));$('#fForget').addEventListener('click',()=>{lsSet(FKEY,null);renderSched(a)});
@@ -1187,7 +1173,7 @@ $('#segDir').addEventListener('click',e=>{const b=e.target.closest('button');if(
 $('#segSrc').addEventListener('click',e=>{const b=e.target.closest('button');if(b){B.src=b.dataset.s;renderAirport()}});
 $('#board').addEventListener('click',e=>{const b=e.target.closest('.arow');if(b&&b.dataset.hex)select(MV.ap,b.dataset.hex)});
 $('#apPos').addEventListener('click',e=>{const b=e.target.closest('.pos');if(b&&MV.ap&&MV.ap.apd){tuneTo(MV.ap.apd,b.dataset.k);renderPos(MV.ap.apd)}});
-$('#apForm').addEventListener('submit',e=>{e.preventDefault();const a=findAirport($('#apIn').value);a?openAirport(a.i):($('#apStat').textContent='Pick an airport from the list (ICAO, IATA or name).',$('#apStat').className='stat err')});
+$('#apForm').addEventListener('submit',e=>{e.preventDefault();const a=findAirport($('#apIn').value);a?openAirport(a.i):($('#apStat').textContent='Pick an airport from the list.',$('#apStat').className='stat err')});
 $('#apIn').addEventListener('change',()=>{const a=findAirport($('#apIn').value);if(a&&(!MV.ap||!MV.ap.apd||a.i!==MV.ap.apd.i))openAirport(a.i)});
 const POSW={TWR:'Tower',GND:'Ground',APP:'Approach',DEP:'Departure'};
 const callName=(a,pos)=>{const f=a.f&&a.f[pos];return `${(f&&f[1])||a.c||a.n} ${(f&&f[2])||POSW[pos]}`};
@@ -1273,7 +1259,7 @@ async function route(){
  document.querySelectorAll('.tabs a').forEach(t=>t.setAttribute('aria-current',t.dataset.v===v?'page':'false'));
  if(v==='focus'){if($('#opensky').checked)fetchSky();return}
  const st=$(v==='overhead'?'#ovStat':'#apStat');
- try{await loadData()}catch(e){st.textContent=`Couldn't load the airport/city lists (${why(e)}). Serve the folder over http (see README); opening the file directly won't work.`;st.className='stat err';return}
+ try{await loadData()}catch(e){st.textContent=`Couldn't load airport/city data (${why(e)}). Serve over http, not file://.`;st.className='stat err';return}
  if(v==='overhead'){initMap('ov');const s=h.startsWith('city-')?h.slice(5):'';if(s&&(!OV.city||OV.city.s!==s)||!OV.city)openCity(s||S.city||'london-gb');else{MV.ov.map&&MV.ov.map.invalidateSize();renderOver();poll(true)}}
  else{initMap('ap');const s=h.startsWith('airport-')?h.slice(8).toUpperCase():'',cur=MV.ap.apd;if(!cur||s&&cur.i!==s)openAirport(s||S.ap.id);else{MV.ap.map&&MV.ap.map.invalidateSize();renderAirport();poll(true)}}
 }
